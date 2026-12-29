@@ -80,6 +80,7 @@ import { PrintViewportModal } from './components/PrintViewportModal';
 import { PWAInstallFloatingButton } from './components/PWAInstallFloatingButton';
 import { ProjectsAndExportView } from './components/ProjectsAndExportView';
 import { RdpReviewModal } from './components/RdpReviewModal';
+import { SaveFileLocationModal } from './components/SaveFileLocationModal';
 import { SettingsAndRoadmapModal } from './components/SettingsAndRoadmapModal';
 import { StakeoutOverlay } from './components/StakeoutOverlay';
 import { ViewPointPhotoSheet } from './components/ViewPointPhotoSheet';
@@ -7632,6 +7633,8 @@ export default function App() {
         onClose={() => setShowPrintModal(false)}
         onNotify={notify}
       />
+
+      <SaveFileLocationModal onNotify={notify} />
     </div>
   );
 }

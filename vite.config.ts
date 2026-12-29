@@ -52,11 +52,13 @@ export default defineConfig(() => {
   const basePath = normalizeBasePath(process.env.VITE_BASE_PATH);
   const lastModifiedMs = computeSourceLastModifiedMs(ROOT_DIR);
   const lastModifiedIso = new Date(lastModifiedMs).toISOString();
+  const builtAtMs = Date.now();
 
   return {
     base: basePath,
     define: {
       __APP_LAST_MODIFIED_ISO__: JSON.stringify(lastModifiedIso),
+      __APP_BUILT_AT_MS__: JSON.stringify(builtAtMs),
     },
     plugins: [
       react(),
@@ -83,7 +85,6 @@ export default defineConfig(() => {
                 fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
               }
               if (fs.existsSync(resolvedOutDir)) {
-                const builtAtMs = Date.now();
                 const info = {
                   lastModifiedMs,
                   lastModifiedIso,

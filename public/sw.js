@@ -1,4 +1,4 @@
-const APP_CACHE = 'thuylo-gis-shell-v7';
+const APP_CACHE = 'thuylo-gis-shell-v8';
 const TILE_CACHE = 'thuylo-gis-tiles-v1';
 const BASE_PATH = new URL('./', self.location.href).pathname;
 const withBase = (rel) => `${BASE_PATH}${rel}`;
@@ -138,13 +138,14 @@ self.addEventListener('fetch', (event) => {
 
   if (url.origin !== self.location.origin) return;
 
-  // Never intercept API routes, Firebase auth handlers, or Vite dev-server module URLs
+  // Never intercept API routes, Firebase auth handlers, version metadata, or Vite dev-server module URLs
   if (
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/__/') ||
     url.pathname.startsWith('/@') ||
     url.pathname.startsWith('/src/') ||
-    url.pathname.startsWith('/node_modules/')
+    url.pathname.startsWith('/node_modules/') ||
+    url.pathname.endsWith('/build-info.json')
   ) {
     return;
   }

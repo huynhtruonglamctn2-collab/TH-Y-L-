@@ -160,7 +160,9 @@ export const PrintViewportModal: React.FC<PrintViewportModalProps> = ({
     setExportingPdf(true);
     try {
       await downloadViewportPrintPdf(canvas, { paperSize, orientation }, project.name);
-      onNotify(`Đã xuất PDF khổ ${paperSize.toUpperCase()} (${orientation === 'landscape' ? 'Ngang' : 'Dọc'})`);
+      onNotify(
+        `Đã tạo file PDF khổ ${paperSize.toUpperCase()} (${orientation === 'landscape' ? 'Ngang' : 'Dọc'}) — chọn vị trí để lưu.`
+      );
     } catch {
       onNotify('Lỗi khi xuất file PDF.', 'warn');
     } finally {
@@ -172,7 +174,7 @@ export const PrintViewportModal: React.FC<PrintViewportModalProps> = ({
     const canvas = canvasRef.current;
     if (!canvas) return;
     downloadViewportPrintPng(canvas, project.name);
-    onNotify('Đã tải ảnh PNG khung màn hình làm việc');
+    onNotify('Đã tạo ảnh PNG khung màn hình làm việc — chọn vị trí để lưu.');
   };
 
   return (
@@ -374,38 +376,44 @@ export const PrintViewportModal: React.FC<PrintViewportModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
-          <span className="hidden text-[11px] text-slate-500 md:inline">
-            Gợi ý: chọn <strong>Nền trắng CAD/DXF</strong> nếu muốn in giấy rõ nét & tiết kiệm mực.
+        <div className="flex flex-col gap-2 border-t border-slate-200 bg-white px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <span className="text-[11px] leading-snug text-slate-500">
+            <span className="sm:hidden">
+              Không có máy in trên điện thoại? Bấm <strong>Xuất PDF</strong> để lưu hoặc gửi Zalo đi in.
+            </span>
+            <span className="hidden sm:inline">
+              Gợi ý: chọn <strong>Nền trắng CAD/DXF</strong> nếu muốn in giấy rõ nét, hoặc bấm{' '}
+              <strong>Xuất PDF</strong> để lưu bản in mang đi in.
+            </span>
           </span>
-          <div className="flex flex-1 flex-wrap items-center justify-end gap-2 sm:flex-initial">
-            <button
-              type="button"
-              disabled={!previewUrl || rendering}
-              onClick={handleDownloadPng}
-              className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-3 text-xs font-bold text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200 active:scale-[0.98] disabled:opacity-50"
-            >
-              <ImageDown className="h-4 w-4 text-slate-700" />
-              Tải ảnh PNG
-            </button>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:justify-end">
             <button
               type="button"
               disabled={!previewUrl || rendering || exportingPdf}
               onClick={() => void handleDownloadPdf()}
-              className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-50"
+              className="col-span-2 flex h-11 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-50 sm:order-2 sm:col-span-1 sm:h-10"
             >
               {exportingPdf ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <FileDown className="h-4 w-4" />
               )}
-              Tải PDF ({paperSize.toUpperCase()})
+              Xuất PDF ({paperSize.toUpperCase()})
+            </button>
+            <button
+              type="button"
+              disabled={!previewUrl || rendering}
+              onClick={handleDownloadPng}
+              className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-3 text-xs font-bold text-slate-800 ring-1 ring-slate-200 transition hover:bg-slate-200 active:scale-[0.98] disabled:opacity-50 sm:order-1"
+            >
+              <ImageDown className="h-4 w-4 text-slate-700" />
+              Tải ảnh PNG
             </button>
             <button
               type="button"
               disabled={!previewUrl || rendering}
               onClick={() => void handlePrintNow()}
-              className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-4 text-xs font-bold text-white shadow-sm transition hover:bg-sky-700 active:scale-[0.98] disabled:opacity-50 sm:flex-initial"
+              className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-4 text-xs font-bold text-white shadow-sm transition hover:bg-sky-700 active:scale-[0.98] disabled:opacity-50 sm:order-3"
             >
               <Printer className="h-4 w-4" />
               In ngay

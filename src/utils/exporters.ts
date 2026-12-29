@@ -23,6 +23,7 @@ import { getNodeMeta, loadNodeTypes } from './nodeTypes';
 import { resolveProjectPipeLinks } from './pipeMedia';
 import { getAllSurfaces, getSurfaceMeta, resolveSurfaceLabel } from './surfaces';
 import { formatCoordVN, formatMeridianLabel, getEffectiveCentralMeridian } from './vn2000';
+import { smartSaveFile } from './fileSave';
 
 export interface ExportOptions {
   dxfSwapAxes?: boolean; // true = E->X, N->Y (Chuẩn AutoCAD VN-2000)
@@ -40,51 +41,8 @@ export function sanitizeFileName(name: string): string {
     .slice(0, 60) || 'tuyen_cap_nuoc';
 }
 
-function isIOSStandalonePWA(): boolean {
-  if (typeof window === 'undefined') return false;
-  const ua = window.navigator.userAgent.toLowerCase();
-  const isIOS =
-    /iphone|ipad|ipod/.test(ua) ||
-    (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
-  const standalone =
-    window.matchMedia('(display-mode: standalone)').matches ||
-    (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-  return isIOS && standalone;
-}
-
 export function triggerDownload(blob: Blob, filename: string): void {
-  // In iOS Home Screen PWA standalone mode, <a download> is ignored by Apple WebKit;
-  // use native iOS Share Sheet when available so users can Save to Files / AirDrop / Zalo.
-  if (isIOSStandalonePWA() && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-    try {
-      const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
-      const nav = navigator as Navigator & { canShare?: (data: ShareData) => boolean };
-      if (!nav.canShare || nav.canShare({ files: [file] })) {
-        void navigator.share({ files: [file], title: filename }).catch(() => {
-          // User cancelled share or share rejected — do not force-open a blank page
-        });
-        return;
-      }
-    } catch {
-      // Fall through to standard anchor download
-    }
-  }
-
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.rel = 'noopener';
-  a.style.display = 'none';
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => {
-    if (a.parentNode) a.parentNode.removeChild(a);
-  }, 500);
-  // Keep Blob URL alive 60s so iOS Safari's "Do you want to download?" sheet completes reliably
-  setTimeout(() => {
-    URL.revokeObjectURL(url);
-  }, 60_000);
+  smartSaveFile(blob, filename);
 }
 
 /** Tạo tên file ảnh JPG sạch, dễ tra cứu theo STT và mã điểm/nút */

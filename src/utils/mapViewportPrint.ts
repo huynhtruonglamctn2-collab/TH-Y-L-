@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf';
 import { renderNodeMarkerSvgString } from '../components/NodeShapeIcon';
 import { getProvinceById } from '../data/vnProvinces';
+import { smartSaveFile } from './fileSave';
 import {
   MapBounds,
   NodeMeta,
@@ -954,7 +955,7 @@ export async function triggerNativeViewportPrint(
   window.print();
 }
 
-/** Export the composed viewport sheet directly as a high-res A4/A3 PDF */
+/** Export the composed viewport sheet directly as a high-res A4/A3 PDF (with choose-save-location support) */
 export async function downloadViewportPrintPdf(
   canvas: HTMLCanvasElement,
   options: Pick<ViewportPrintOptions, 'paperSize' | 'orientation'>,
@@ -970,16 +971,25 @@ export async function downloadViewportPrintPdf(
   const imgData = canvas.toDataURL('image/jpeg', 0.94);
   pdf.addImage(imgData, 'JPEG', 0, 0, pdfW, pdfH, undefined, 'FAST');
   const stamp = new Date().toISOString().slice(0, 10);
-  pdf.save(`${sanitizeFileSlug(projectName)}_ManHinh_${options.paperSize.toUpperCase()}_${stamp}.pdf`);
+  const filename = `${sanitizeFileSlug(projectName)}_ManHinh_${options.paperSize.toUpperCase()}_${stamp}.pdf`;
+  const pdfBlob = pdf.output('blob');
+  smartSaveFile(pdfBlob, filename);
 }
 
-/** Download the composed viewport sheet as a crisp PNG image */
+/** Download the composed viewport sheet as a crisp PNG image (with choose-save-location support) */
 export function downloadViewportPrintPng(canvas: HTMLCanvasElement, projectName: string): void {
-  const link = document.createElement('a');
   const stamp = new Date().toISOString().slice(0, 10);
-  link.download = `${sanitizeFileSlug(projectName)}_ManHinh_${stamp}.png`;
-  link.href = canvas.toDataURL('image/png');
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+  const filename = `${sanitizeFileSlug(projectName)}_ManHinh_${stamp}.png`;
+  canvas.toBlob((blob) => {
+    if (blob) {
+      smartSaveFile(blob, filename);
+    } else {
+      const link = document.createElement('a');
+      link.download = filename;
+      link.href = canvas.toDataURL('image/png');
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+  }, 'image/png');
 }

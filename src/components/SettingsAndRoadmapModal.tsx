@@ -1,17 +1,21 @@
 import {
   AlertTriangle,
+  ArrowUpCircle,
   BookOpen,
   Check,
+  CheckCircle2,
   Code2,
   Copy,
   Download,
   ExternalLink,
   Eye,
   EyeOff,
+  FolderOpen,
   HardDriveDownload,
   Info,
   KeyRound,
   Layers,
+  Loader2,
   Lock,
   Mountain,
   RefreshCw,
@@ -46,6 +50,7 @@ import {
   CodeExportModal,
   formatVietnamDateTime,
 } from './CodeExportModal';
+import { loadAskSaveLocation, saveAskSaveLocation } from '../utils/fileSave';
 import {
   MapQuotaConfig,
   MapQuotaUsage,
@@ -238,6 +243,165 @@ export const SettingsAndRoadmapModal: React.FC<SettingsAndRoadmapModalProps> = (
   const [storageSummary, setStorageSummary] = useState<DeviceStorageSummary | null>(null);
   const [loadingStorage, setLoadingStorage] = useState(false);
   const [requestingPersist, setRequestingPersist] = useState(false);
+
+  // Ask save location preference (applies to every exported/downloaded file)
+  const [askSaveLocation, setAskSaveLocation] = useState<boolean>(() => loadAskSaveLocation());
+
+  // Live version check & 1-tap update
+  type VersionCheckState =
+    | { status: 'idle' }
+    | { status: 'checking' }
+    | { status: 'up_to_date'; checkedAt: string; serverLabel?: string }
+    | { status: 'update_available'; checkedAt: string; serverLabel?: string; viaSwOnly?: boolean }
+    | { status: 'error'; message: string };
+  const [versionCheck, setVersionCheck] = useState<VersionCheckState>({ status: 'idle' });
+  const [updatingApp, setUpdatingApp] = useState(false);
+
+  const localBuiltAtMs = typeof __APP_BUILT_AT_MS__ === 'number' ? __APP_BUILT_AT_MS__ : 0;
+  const localModifiedIso = typeof __APP_LAST_MODIFIED_ISO__ === 'string' ? __APP_LAST_MODIFIED_ISO__ : '';
+  const currentVersionLabel = localBuiltAtMs
+    ? formatVietnamDateTime(new Date(localBuiltAtMs).toISOString())
+    : lastModifiedLabel || BAKED_LAST_MODIFIED_LABEL;
+
+  const handleCheckLatestVersion = async () => {
+    if (versionCheck.status === 'checking' || updatingApp) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setVersionCheck({
+        status: 'error',
+        message: 'Thiết bị đang ngoại tuyến — cần kết nối mạng để kiểm tra phiên bản mới.',
+      });
+      return;
+    }
+
+    setVersionCheck({ status: 'checking' });
+    const checkedAt = formatVietnamDateTime(new Date().toISOString());
+
+    try {
+      let hasWaitingSw = false;
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        try {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          for (const reg of regs) {
+            try {
+              await reg.update();
+            } catch {
+              // ignore SW update error
+            }
+            if (reg.waiting || reg.installing) {
+              hasWaitingSw = true;
+            }
+          }
+        } catch {
+          // ignore SW error
+        }
+      }
+
+      const base = (import.meta.env.BASE_URL || '/').endsWith('/')
+        ? import.meta.env.BASE_URL || '/'
+        : `${import.meta.env.BASE_URL}/`;
+      const buildInfoUrl = `${base}build-info.json?_t=${Date.now()}`;
+
+      let remoteData: {
+        builtAtMs?: number;
+        builtAtIso?: string;
+        lastModifiedMs?: number;
+        lastModifiedIso?: string;
+      } | null = null;
+
+      try {
+        const res = await fetch(buildInfoUrl, { cache: 'no-store' });
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (res.ok && ct.includes('json')) {
+          remoteData = (await res.json()) as {
+            builtAtMs?: number;
+            builtAtIso?: string;
+            lastModifiedMs?: number;
+            lastModifiedIso?: string;
+          };
+        }
+      } catch {
+        remoteData = null;
+      }
+
+      if (remoteData) {
+        const remoteBuiltAtMs = typeof remoteData.builtAtMs === 'number' ? remoteData.builtAtMs : 0;
+        const remoteModifiedIso =
+          typeof remoteData.lastModifiedIso === 'string' ? remoteData.lastModifiedIso : '';
+        const serverLabel = remoteData.builtAtIso
+          ? formatVietnamDateTime(remoteData.builtAtIso)
+          : remoteModifiedIso
+            ? formatVietnamDateTime(remoteModifiedIso)
+            : undefined;
+
+        const isNewerByBuildTime =
+          remoteBuiltAtMs > 0 && localBuiltAtMs > 0 && remoteBuiltAtMs > localBuiltAtMs + 5000;
+        const isNewerBySourceTime =
+          Boolean(remoteModifiedIso && localModifiedIso) &&
+          remoteModifiedIso !== localModifiedIso &&
+          (remoteBuiltAtMs === 0 || localBuiltAtMs === 0 || remoteBuiltAtMs >= localBuiltAtMs - 5000);
+
+        if (hasWaitingSw || isNewerByBuildTime || isNewerBySourceTime) {
+          setVersionCheck({
+            status: 'update_available',
+            checkedAt,
+            serverLabel,
+            viaSwOnly: !isNewerByBuildTime && !isNewerBySourceTime && hasWaitingSw,
+          });
+          onNotify('Đã có phiên bản ThủyLộ GIS mới! Bấm "Cập nhật ngay" để tải về.');
+        } else {
+          setVersionCheck({
+            status: 'up_to_date',
+            checkedAt,
+            serverLabel,
+          });
+          onNotify('Bạn đang dùng phiên bản mới nhất của ThủyLộ GIS.');
+        }
+        return;
+      }
+
+      if (hasWaitingSw) {
+        setVersionCheck({
+          status: 'update_available',
+          checkedAt,
+          viaSwOnly: true,
+        });
+        onNotify('Đã phát hiện bản cập nhật ứng dụng mới! Bấm "Cập nhật ngay".');
+        return;
+      }
+
+      if (import.meta.env.DEV) {
+        setVersionCheck({
+          status: 'up_to_date',
+          checkedAt,
+          serverLabel: currentVersionLabel,
+        });
+        onNotify('Đang chạy bản phát triển trực tiếp mới nhất.');
+        return;
+      }
+
+      setVersionCheck({
+        status: 'error',
+        message: 'Không đọc được tệp phiên bản từ máy chủ — bạn vẫn có thể bấm tải lại bản mới nhất bên dưới.',
+      });
+    } catch {
+      setVersionCheck({
+        status: 'error',
+        message: 'Không thể kết nối máy chủ kiểm tra phiên bản. Hãy kiểm tra mạng và thử lại.',
+      });
+    }
+  };
+
+  const handleApplyUpdateNow = async () => {
+    if (updatingApp) return;
+    setUpdatingApp(true);
+    onNotify('Đang tải phiên bản mới nhất (giữ nguyên dự án & ảnh đã lưu)...');
+    try {
+      await hardRefreshApp(false);
+    } catch {
+      setUpdatingApp(false);
+      window.location.reload();
+    }
+  };
 
   const refreshStorageSummary = async () => {
     setLoadingStorage(true);
@@ -535,6 +699,135 @@ export const SettingsAndRoadmapModal: React.FC<SettingsAndRoadmapModalProps> = (
                     )}
                   </div>
                 </div>
+              </div>
+
+              {/* Check for Latest Version & 1-Tap Update */}
+              <div className="rounded-2xl border border-emerald-200/90 bg-emerald-50/60 p-3 space-y-2.5">
+                <div className="flex items-start gap-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
+                    <ArrowUpCircle className="h-4.5 w-4.5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold text-slate-900">
+                      Phiên bản &amp; Cập nhật ứng dụng
+                    </div>
+                    <div className="mt-0.5 font-mono text-[10.5px] font-semibold text-slate-600">
+                      Bản hiện tại: {currentVersionLabel}
+                    </div>
+                  </div>
+                </div>
+
+                {versionCheck.status === 'update_available' && (
+                  <div className="rounded-xl border border-emerald-300 bg-white p-2.5 text-[11px] text-emerald-950 shadow-2xs space-y-2">
+                    <div className="flex items-start gap-1.5 font-semibold text-emerald-800">
+                      <ArrowUpCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                      <span>
+                        Đã có phiên bản mới nhất!
+                        {versionCheck.serverLabel ? ` (${versionCheck.serverLabel})` : ''}
+                      </span>
+                    </div>
+                    <p className="text-[10.5px] leading-snug text-slate-600">
+                      Bấm nút bên dưới để cập nhật ngay — toàn bộ dự án, tọa độ và ảnh đã lưu trên máy được giữ nguyên.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={updatingApp}
+                      onClick={() => void handleApplyUpdateNow()}
+                      className="flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-60"
+                    >
+                      {updatingApp ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Download className="h-3.5 w-3.5" />
+                      )}
+                      {updatingApp ? 'Đang cập nhật...' : 'Cập nhật ngay'}
+                    </button>
+                  </div>
+                )}
+
+                {versionCheck.status === 'up_to_date' && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-sky-200 bg-white px-2.5 py-2 text-[11px] text-slate-700">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-slate-900">Đang là phiên bản mới nhất</div>
+                        <div className="text-[10px] text-slate-500">
+                          Kiểm tra lúc {versionCheck.checkedAt}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={updatingApp}
+                      onClick={() => void handleApplyUpdateNow()}
+                      className="shrink-0 rounded-lg bg-slate-100 px-2 py-1 text-[10.5px] font-semibold text-slate-700 hover:bg-slate-200 active:scale-95"
+                    >
+                      Tải lại
+                    </button>
+                  </div>
+                )}
+
+                {versionCheck.status === 'error' && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-2 text-[10.5px] leading-snug text-amber-900 space-y-1.5">
+                    <div>{versionCheck.message}</div>
+                    <button
+                      type="button"
+                      disabled={updatingApp}
+                      onClick={() => void handleApplyUpdateNow()}
+                      className="inline-flex h-7 items-center gap-1 rounded-lg bg-amber-500 px-2.5 text-[10.5px] font-bold text-slate-950 active:scale-95"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Tải lại bản mới nhất
+                    </button>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={versionCheck.status === 'checking' || updatingApp}
+                  onClick={() => void handleCheckLatestVersion()}
+                  className="flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800 active:scale-[0.98] disabled:opacity-60"
+                >
+                  {versionCheck.status === 'checking' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-300" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5 text-emerald-300" />
+                  )}
+                  {versionCheck.status === 'checking'
+                    ? 'Đang kiểm tra phiên bản mới nhất...'
+                    : 'Kiểm tra phiên bản mới nhất'}
+                </button>
+              </div>
+
+              {/* Choose Save Location for Every Downloaded File */}
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2.5">
+                <div className="flex min-w-0 items-start gap-2.5">
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-700">
+                    <FolderOpen className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900">
+                      Hỏi vị trí lưu khi tải tệp
+                    </div>
+                    <div className="mt-0.5 text-[10.5px] leading-snug text-slate-600">
+                      Cho phép chọn thư mục lưu hoặc đổi tên cho mọi loại tệp (PDF, DXF, Excel, KML, ZIP, ảnh...) trước khi tải về.
+                    </div>
+                  </div>
+                </div>
+                <ToggleSwitch
+                  checked={askSaveLocation}
+                  onChange={(next) => {
+                    setAskSaveLocation(next);
+                    saveAskSaveLocation(next);
+                    onNotify(
+                      next
+                        ? 'Đã bật chọn vị trí lưu cho mọi tệp tải về.'
+                        : 'Đã tắt hỏi vị trí lưu — tệp sẽ tải thẳng vào thư mục Tải xuống.'
+                    );
+                  }}
+                  activeColor="sky"
+                  ariaLabel="Hỏi vị trí lưu khi tải tệp"
+                />
               </div>
 
               {/* Share Preview Link to Phone */}

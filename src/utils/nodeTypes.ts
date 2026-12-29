@@ -5,6 +5,7 @@ import {
   NodeType,
   SurveyProject,
 } from '../types/survey';
+import { smartSaveFile } from './fileSave';
 
 const NODE_TYPES_STORAGE_KEY = 'thuylo_node_types_v1';
 const NODE_TYPES_MIGRATION_V2_KEY = 'thuylo_node_types_migrated_v2';
@@ -357,18 +358,7 @@ export function downloadNodeTypesJson(list: NodeMeta[]): string {
   const dateTag = new Date().toISOString().slice(0, 10);
   const fileName = `dinh-dang-coc_${dateTag}.json`;
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  a.rel = 'noopener';
-  a.style.display = 'none';
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => {
-    if (a.parentNode) a.parentNode.removeChild(a);
-  }, 500);
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  smartSaveFile(blob, fileName);
   return fileName;
 }
 
