@@ -150,3 +150,65 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Mobile landscape working mode refinements (height <= 540px) */
+@media (orientation: landscape) and (max-height: 540px) {
+  .leaflet-control-scale-line,
+  .mapboxgl-ctrl-scale {
+    font-size: 9px !important;
+    padding: 0 4px !important;
+  }
+
+  .leaflet-bottom.leaflet-left {
+    left: env(safe-area-inset-left, 0px);
+  }
+
+  .leaflet-bottom.leaflet-right {
+    right: env(safe-area-inset-right, 0px);
+  }
+}
+
+/* Print working map sheet cleanly across desktop, iOS AirPrint, and Android Print */
+#thuylo-print-sheet {
+  display: none;
+}
+
+@media print {
+  html,
+  body {
+    height: auto !important;
+    width: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body > *:not(#thuylo-print-sheet) {
+    display: none !important;
+  }
+
+  #thuylo-print-sheet {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 100% !important;
+    height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  #thuylo-print-sheet img {
+    display: block !important;
+    max-width: 100% !important;
+    max-height: 100vh !important;
+    width: auto !important;
+    height: auto !important;
+    object-fit: contain !important;
+    page-break-inside: avoid !important;
+  }
+}
+

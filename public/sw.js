@@ -1,4 +1,4 @@
-const APP_CACHE = 'thuylo-gis-shell-v6';
+const APP_CACHE = 'thuylo-gis-shell-v7';
 const TILE_CACHE = 'thuylo-gis-tiles-v1';
 const BASE_PATH = new URL('./', self.location.href).pathname;
 const withBase = (rel) => `${BASE_PATH}${rel}`;

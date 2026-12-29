@@ -76,6 +76,7 @@ import { MAP_TOOL_BTN_ACTIVE, MAP_TOOL_BTN_IDLE } from './components/MapLockIcon
 import { MapSearchPanel, SearchablePointItem } from './components/MapSearchPanel';
 import { NodeTypesModal } from './components/NodeTypesModal';
 import { PhotoWatermarkModal } from './components/PhotoWatermarkModal';
+import { PrintViewportModal } from './components/PrintViewportModal';
 import { PWAInstallFloatingButton } from './components/PWAInstallFloatingButton';
 import { ProjectsAndExportView } from './components/ProjectsAndExportView';
 import { RdpReviewModal } from './components/RdpReviewModal';
@@ -86,7 +87,9 @@ import { MapboxSurveyMap } from './components/MapboxSurveyMap';
 import { SurveyMap } from './components/SurveyMap';
 import { DXF_COLOR_PRESETS, parseDxfText, ParsedDxfDocument } from './utils/dxfImport';
 import { getProvinceById } from './data/vnProvinces';
+import { useMobileLandscape } from './hooks/useMobileLandscape';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
+import { MapViewportCapture } from './utils/mapViewportPrint';
 import {
   BasemapType,
   GeoPhoto,
@@ -246,7 +249,12 @@ function createEmptyProject(name: string, provinceId: string, zone: ProjectionZo
 
 export default function App() {
   const isOnline = useOnlineStatus();
+  const { isMobileLandscape, isLandscapeLocked, isMobileDevice, toggleLandscapeMode } =
+    useMobileLandscape();
   const initialSettings = useMemo(() => loadSettings(), []);
+  const captureViewportRef = useRef<(() => MapViewportCapture | null) | null>(null);
+  const [showPrintModal, setShowPrintModal] = useState(false);
+  const [printCapture, setPrintCapture] = useState<MapViewportCapture | null>(null);
 
   const [projects, setProjects] = useState<SurveyProject[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(initialSettings.activeProjectId);
@@ -4813,6 +4821,22 @@ export default function App() {
   const needsGoogleAuth =
     !offlineBypassAuth && (!cloudUser || (!sessionEntered && !driveToken));
 
+  const handleOpenPrintViewport = useCallback(() => {
+    const captured = captureViewportRef.current?.() || null;
+    if (!captured) {
+      notify('Bản đồ chưa sẵn sàng để chụp in — thử lại sau giây lát.', 'warn');
+      return;
+    }
+    setPrintCapture(captured);
+    setShowPrintModal(true);
+  }, [notify]);
+
+  const handleToggleLandscape = useCallback(() => {
+    void toggleLandscapeMode().then((res) => {
+      if (res.message) notify(res.message, res.tone);
+    });
+  }, [notify, toggleLandscapeMode]);
+
   const dropManualVertexRef = useRef(handleDropManualVertex);
   dropManualVertexRef.current = handleDropManualVertex;
 
@@ -4841,6 +4865,7 @@ export default function App() {
     !showNodeTypesModal &&
     !showProjectsModal &&
     !showSearchPanel &&
+    !showPrintModal &&
     !quickDxfDoc &&
     !editingDxfLayersId;
 
@@ -4995,6 +5020,12 @@ export default function App() {
           }
           onMapLoadInitialized={handleMapboxSessionStarted}
           onFallbackToFree={handleMapboxFallback}
+          captureViewportRef={captureViewportRef}
+          onPrintViewport={handleOpenPrintViewport}
+          onToggleLandscape={handleToggleLandscape}
+          isMobileLandscape={isMobileLandscape}
+          isLandscapeLocked={isLandscapeLocked}
+          showLandscapeButton={isMobileDevice || isMobileLandscape}
         />
       ) : (
         <SurveyMap
@@ -5078,6 +5109,12 @@ export default function App() {
               : null
           }
           onFallbackToFree={handleMapboxStaticFallback}
+          captureViewportRef={captureViewportRef}
+          onPrintViewport={handleOpenPrintViewport}
+          onToggleLandscape={handleToggleLandscape}
+          isMobileLandscape={isMobileLandscape}
+          isLandscapeLocked={isLandscapeLocked}
+          showLandscapeButton={isMobileDevice || isMobileLandscape}
         />
       )}
 
@@ -5210,8 +5247,10 @@ export default function App() {
 
       {/* Left-Edge Compact Tools: Search, Sync, Insert Stake, Map Ruler */}
       <div
-        className={`absolute left-2.5 z-20 flex flex-col gap-1.5 transition-all ${
-          showInfoBar ? 'top-[106px]' : 'top-[56px]'
+        className={`absolute z-20 transition-all ${
+          isMobileLandscape
+            ? 'left-[max(0.5rem,env(safe-area-inset-left))] top-[42px] grid grid-cols-2 gap-1 [&>button]:h-8.5 [&>button]:w-8.5'
+            : `left-2.5 flex flex-col gap-1.5 ${showInfoBar ? 'top-[106px]' : 'top-[56px]'}`
         }`}
       >
         <button
@@ -5838,7 +5877,8 @@ export default function App() {
       )}
 
       {/* Bottom-left PWA Install Button ("Cài đặt ngay") */}
-      {!selectedRefPoint &&
+      {!isMobileLandscape &&
+        !selectedRefPoint &&
         !repositioningPoint &&
         !connectPipeActive &&
         !copyPipeStyleActive &&
@@ -6580,7 +6620,11 @@ export default function App() {
           </button>
         </div>
         ) : (
-        <div className="pointer-events-auto mx-auto max-w-md rounded-2xl bg-white/48 p-2 text-slate-900 shadow-2xl backdrop-blur-md ring-1 ring-white/45">
+        <div
+          className={`pointer-events-auto mx-auto rounded-2xl bg-white/48 text-slate-900 shadow-2xl backdrop-blur-md ring-1 ring-white/45 ${
+            isMobileLandscape ? 'max-w-[540px] p-1.5' : 'max-w-md p-2'
+          }`}
+        >
           {!isUnified && activeBranch && (
             <div className="mb-1.5 flex items-center justify-between gap-2 rounded-xl bg-slate-900/86 px-2.5 py-1.5 text-white shadow-sm ring-1 ring-white/15">
               <div className="min-w-0 truncate text-[11px] font-semibold">
@@ -7300,6 +7344,27 @@ export default function App() {
           />
         );
       })()}
+      <PrintViewportModal
+        open={showPrintModal}
+        capture={printCapture}
+        project={activeProject}
+        referenceLayers={activeReferenceLayers}
+        nodeTypes={nodeTypes}
+        routeColor={routeColor}
+        showPointLabels={showPointLabels}
+        showPipeLabels={showPipeLabels}
+        rulerActive={rulerActive}
+        rulerPoints={rulerPoints}
+        onRecapture={() => {
+          const fresh = captureViewportRef.current?.() || null;
+          if (fresh) {
+            setPrintCapture(fresh);
+            notify('Đã cập nhật ảnh chụp màn hình hiện tại');
+          }
+        }}
+        onClose={() => setShowPrintModal(false)}
+        onNotify={notify}
+      />
     </div>
   );
 }

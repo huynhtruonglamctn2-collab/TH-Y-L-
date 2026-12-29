@@ -7,8 +7,10 @@ import {
   Layers,
   LocateFixed,
   Maximize2,
+  Printer,
   Redo2,
   Settings,
+  Smartphone,
   Star,
   Undo2,
 } from 'lucide-react';
@@ -35,6 +37,7 @@ import {
   haversineDistance,
 } from '../utils/geometry';
 import { getMapboxAccessToken, isMapboxConfigured } from '../utils/mapQuota';
+import { MapViewportCapture } from '../utils/mapViewportPrint';
 import { getNodeMeta } from '../utils/nodeTypes';
 import { buildLinkPipeKey, buildSegmentPipeKey } from '../utils/pipeMedia';
 import { MAP_TOOL_BTN_ACTIVE, MAP_TOOL_BTN_IDLE, MapLockIcon } from './MapLockIcon';
@@ -112,6 +115,12 @@ interface SurveyMapProps {
     layerName?: string;
   }) => void;
   onFallbackToFree?: (reason: string) => void;
+  captureViewportRef?: React.MutableRefObject<(() => MapViewportCapture | null) | null>;
+  onPrintViewport?: () => void;
+  onToggleLandscape?: () => void;
+  isMobileLandscape?: boolean;
+  isLandscapeLocked?: boolean;
+  showLandscapeButton?: boolean;
 }
 
 function escapeHtml(raw: string): string {
@@ -240,6 +249,12 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
   onSelectPipeLink,
   onSelectReferencePoint,
   onFallbackToFree,
+  captureViewportRef,
+  onPrintViewport,
+  onToggleLandscape,
+  isMobileLandscape = false,
+  isLandscapeLocked = false,
+  showLandscapeButton = false,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -255,6 +270,10 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
   const overlayToolsGroupRef = useRef<L.LayerGroup | null>(null);
   const userLayerRef = useRef<L.LayerGroup | null>(null);
   const prevLockedRef = useRef(false);
+  const hideBasemapRef = useRef(hideBasemap);
+  hideBasemapRef.current = hideBasemap;
+  const isMapLockedRef = useRef(isMapLocked);
+  isMapLockedRef.current = isMapLocked;
   const [mapCenter, setMapCenter] = useState<[number, number]>(center);
   const [showLayerMenu, setShowLayerMenu] = useState(false);
 
@@ -262,6 +281,170 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
   onCenterChangeRef.current = onCenterChange;
   const onFallbackToFreeRef = useRef(onFallbackToFree);
   onFallbackToFreeRef.current = onFallbackToFree;
+
+  // Auto-invalidate Leaflet size cleanly when rotating phone between portrait & landscape
+  useEffect(() => {
+    const handleResize = () => {
+      const map = mapRef.current;
+      if (!map) return;
+      map.invalidateSize({ animate: false });
+      window.setTimeout(() => mapRef.current?.invalidateSize({ animate: false }), 180);
+    };
+    window.addEventListener('orientationchange', handleResize);
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('orientationchange', handleResize);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, []);
+
+  // Expose live working viewport capture (basemap tiles / locked snapshot + exact screen projection) for Printing
+  useEffect(() => {
+    if (!captureViewportRef) return;
+    captureViewportRef.current = (): MapViewportCapture | null => {
+      const map = mapRef.current;
+      const containerEl = containerRef.current;
+      if (!map || !containerEl) return null;
+
+      const cRect = containerEl.getBoundingClientRect();
+      const w = Math.max(1, Math.round(cRect.width));
+      const h = Math.max(1, Math.round(cRect.height));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      const nw = map.containerPointToLatLng(L.point(0, 0));
+      const se = map.containerPointToLatLng(L.point(w, h));
+      const bounds: MapBounds = {
+        north: Math.max(nw.lat, se.lat),
+        south: Math.min(nw.lat, se.lat),
+        east: Math.max(nw.lng, se.lng),
+        west: Math.min(nw.lng, se.lng),
+      };
+
+      let basemapDataUrl: string | null = null;
+      if (!hideBasemapRef.current) {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.fillStyle = '#0B1120';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // If locked snapshot overlay is visible, composite it; otherwise composite live Leaflet tiles
+            const lockedImgs = isMapLockedRef.current
+              ? Array.from(
+                  containerEl.querySelectorAll<HTMLImageElement>(
+                    '.leaflet-lockedSnapshotPane-pane img'
+                  )
+                ).filter((img) => img.complete && img.naturalWidth > 0)
+              : [];
+
+            if (lockedImgs.length > 0) {
+              for (const img of lockedImgs) {
+                const r = img.getBoundingClientRect();
+                try {
+                  ctx.drawImage(
+                    img,
+                    (r.left - cRect.left) * dpr,
+                    (r.top - cRect.top) * dpr,
+                    r.width * dpr,
+                    r.height * dpr
+                  );
+                } catch {
+                  // skip cross-origin tainted image if any
+                }
+              }
+              basemapDataUrl = canvas.toDataURL('image/png');
+            } else {
+              const layerEls = Array.from(
+                containerEl.querySelectorAll<HTMLElement>('.leaflet-tile-pane > .leaflet-layer')
+              )
+                .map((el, domIdx) => ({
+                  el,
+                  domIdx,
+                  z: parseFloat(getComputedStyle(el).zIndex || '0') || 0,
+                  opacity: parseFloat(getComputedStyle(el).opacity || '1'),
+                }))
+                .filter(
+                  (item) => item.opacity > 0.01 && getComputedStyle(item.el).visibility !== 'hidden'
+                )
+                .sort((a, b) => (a.z !== b.z ? a.z - b.z : a.domIdx - b.domIdx));
+
+              let drewAnyTile = false;
+              for (const layer of layerEls) {
+                const imgs = Array.from(layer.el.querySelectorAll<HTMLImageElement>('img.leaflet-tile'))
+                  .filter((img) => img.complete && img.naturalWidth > 0)
+                  .map((img) => {
+                    const r = img.getBoundingClientRect();
+                    const st = getComputedStyle(img);
+                    const imgOp = parseFloat(st.opacity || '1');
+                    return {
+                      img,
+                      dx: r.left - cRect.left,
+                      dy: r.top - cRect.top,
+                      rw: r.width,
+                      rh: r.height,
+                      alpha: Math.max(0, Math.min(1, layer.opacity * imgOp)),
+                      hidden: st.visibility === 'hidden' || st.display === 'none',
+                    };
+                  })
+                  .filter(
+                    (t) =>
+                      !t.hidden &&
+                      t.alpha > 0.01 &&
+                      t.rw > 0 &&
+                      t.rh > 0 &&
+                      t.dx + t.rw > 0 &&
+                      t.dy + t.rh > 0 &&
+                      t.dx < w &&
+                      t.dy < h
+                  );
+                imgs.sort((a, b) => b.rw - a.rw);
+                for (const t of imgs) {
+                  try {
+                    ctx.globalAlpha = t.alpha;
+                    ctx.drawImage(t.img, t.dx * dpr, t.dy * dpr, t.rw * dpr, t.rh * dpr);
+                    drewAnyTile = true;
+                  } catch {
+                    // skip tainted tile gracefully
+                  }
+                }
+              }
+              ctx.globalAlpha = 1;
+              if (drewAnyTile) {
+                basemapDataUrl = canvas.toDataURL('image/png');
+              }
+            }
+          }
+        } catch {
+          basemapDataUrl = null;
+        }
+      }
+
+      // Freeze exact Web Mercator pixel origin at capture time so projection stays valid even if map moves later
+      const zoom = map.getZoom();
+      const originPx = map.project(nw, zoom);
+
+      return {
+        width: w,
+        height: h,
+        bounds,
+        zoom,
+        bearing: 0,
+        basemapDataUrl,
+        basemapIncludesVectorLayers: false,
+        basemapHidden: hideBasemapRef.current,
+        project: (lat: number, lon: number) => {
+          const p = map.project(L.latLng(lat, lon), zoom);
+          return { x: p.x - originPx.x, y: p.y - originPx.y };
+        },
+      };
+    };
+    return () => {
+      captureViewportRef.current = null;
+    };
+  }, [captureViewportRef]);
 
   const onBoundsChangeRef = useRef(onBoundsChange);
   onBoundsChangeRef.current = onBoundsChange;
@@ -1880,8 +2063,10 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
 
       {/* North Arrow Compass Indicator */}
       <div
-        className={`pointer-events-none absolute left-2.5 z-10 flex h-9 w-8 flex-col items-center justify-center rounded-lg bg-slate-900/78 text-white shadow-md backdrop-blur-md ring-1 ring-white/15 transition-all ${
-          showInfoBar ? 'top-[62px]' : 'top-3'
+        className={`pointer-events-none absolute z-10 flex flex-col items-center justify-center rounded-lg bg-slate-900/78 text-white shadow-md backdrop-blur-md ring-1 ring-white/15 transition-all ${
+          isMobileLandscape
+            ? 'left-[max(0.5rem,env(safe-area-inset-left))] top-1.5 h-8 w-7'
+            : `left-2.5 h-9 w-8 ${showInfoBar ? 'top-[62px]' : 'top-3'}`
         }`}
       >
         <span className="font-mono text-[8px] font-bold leading-none text-sky-300">B</span>
@@ -1891,19 +2076,25 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
         </svg>
       </div>
 
-      {/* Right-Edge Compact Map Tool Buttons (Eye, Settings, Layers, Map Lock, GPS, Fit, Undo) */}
-      <div className="absolute right-2.5 top-3 z-20 flex flex-col gap-1.5 pt-safe">
+      {/* Right-Edge Compact Map Tool Buttons (Eye, Projects, Settings, Print, Rotate, Layers, Map Lock, GPS, Fit, Undo/Redo) */}
+      <div
+        className={`absolute z-20 pt-safe ${
+          isMobileLandscape
+            ? 'right-[max(0.5rem,env(safe-area-inset-right))] top-1.5 grid grid-cols-2 gap-1'
+            : 'right-2.5 top-3 flex flex-col gap-1.5'
+        }`}
+      >
         {onToggleInfoBar && (
           <button
             type="button"
             onClick={onToggleInfoBar}
             title={showInfoBar ? 'Ẩn thanh thông tin' : 'Hiện thông tin & tọa độ'}
             aria-label={showInfoBar ? 'Ẩn thanh thông tin' : 'Hiện thông tin & tọa độ'}
-            className={`flex h-10 w-10 items-center justify-center rounded-xl transition active:scale-95 ${
-              showInfoBar ? MAP_TOOL_BTN_ACTIVE : MAP_TOOL_BTN_IDLE
-            }`}
+            className={`flex items-center justify-center rounded-xl transition active:scale-95 ${
+              isMobileLandscape ? 'h-8.5 w-8.5' : 'h-10 w-10'
+            } ${showInfoBar ? MAP_TOOL_BTN_ACTIVE : MAP_TOOL_BTN_IDLE}`}
           >
-            {showInfoBar ? <Eye className="h-4.5 w-4.5" /> : <EyeOff className="h-4.5 w-4.5" />}
+            {showInfoBar ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
           </button>
         )}
 
@@ -1913,11 +2104,11 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
             onClick={onOpenProjects}
             title="Hồ sơ & Xuất bản vẽ"
             aria-label="Hồ sơ"
-            className={`flex h-10 w-10 items-center justify-center rounded-xl transition active:scale-95 ${
-              projectsOpen ? MAP_TOOL_BTN_ACTIVE : MAP_TOOL_BTN_IDLE
-            }`}
+            className={`flex items-center justify-center rounded-xl transition active:scale-95 ${
+              isMobileLandscape ? 'h-8.5 w-8.5' : 'h-10 w-10'
+            } ${projectsOpen ? MAP_TOOL_BTN_ACTIVE : MAP_TOOL_BTN_IDLE}`}
           >
-            <FolderOpen className="h-4.5 w-4.5" />
+            <FolderOpen className="h-4 w-4" />
           </button>
         )}
 
@@ -1927,11 +2118,48 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
             onClick={onOpenSettings}
             title="Cài đặt"
             aria-label="Cài đặt"
-            className={`flex h-10 w-10 items-center justify-center rounded-xl transition active:scale-95 ${
-              settingsOpen ? MAP_TOOL_BTN_ACTIVE : MAP_TOOL_BTN_IDLE
-            }`}
+            className={`flex items-center justify-center rounded-xl transition active:scale-95 ${
+              isMobileLandscape ? 'h-8.5 w-8.5' : 'h-10 w-10'
+            } ${settingsOpen ? MAP_TOOL_BTN_ACTIVE : MAP_TOOL_BTN_IDLE}`}
           >
-            <Settings className="h-4.5 w-4.5" />
+            <Settings className="h-4 w-4" />
+          </button>
+        )}
+
+        {onPrintViewport && (
+          <button
+            type="button"
+            onClick={onPrintViewport}
+            title="In màn hình đang làm việc (bản đồ, DXF & đối tượng vẽ)"
+            aria-label="In màn hình đang làm việc"
+            className={`flex items-center justify-center rounded-xl transition active:scale-95 ${
+              isMobileLandscape ? 'h-8.5 w-8.5' : 'h-10 w-10'
+            } ${MAP_TOOL_BTN_IDLE}`}
+          >
+            <Printer className="h-4 w-4" />
+          </button>
+        )}
+
+        {onToggleLandscape && showLandscapeButton && (
+          <button
+            type="button"
+            onClick={onToggleLandscape}
+            title={
+              isLandscapeLocked || isMobileLandscape
+                ? 'Thoát chế độ xoay ngang / toàn màn hình'
+                : 'Xoay ngang màn hình để làm việc rộng hơn'
+            }
+            aria-label="Xoay ngang màn hình"
+            aria-pressed={isLandscapeLocked || isMobileLandscape}
+            className={`flex items-center justify-center rounded-xl transition active:scale-95 ${
+              isMobileLandscape ? 'h-8.5 w-8.5' : 'h-10 w-10'
+            } ${isLandscapeLocked || isMobileLandscape ? MAP_TOOL_BTN_ACTIVE : MAP_TOOL_BTN_IDLE}`}
+          >
+            <Smartphone
+              className={`h-4 w-4 transition-transform ${
+                isLandscapeLocked || isMobileLandscape ? 'rotate-90' : '-rotate-90'
+              }`}
+            />
           </button>
         )}
 
@@ -1941,15 +2169,19 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
             onClick={() => setShowLayerMenu((v) => !v)}
             title="Nền bản đồ"
             aria-label="Nền bản đồ"
-            className={`flex h-10 w-10 items-center justify-center rounded-xl transition active:scale-95 ${
-              showLayerMenu ? MAP_TOOL_BTN_ACTIVE : MAP_TOOL_BTN_IDLE
-            }`}
+            className={`flex items-center justify-center rounded-xl transition active:scale-95 ${
+              isMobileLandscape ? 'h-8.5 w-8.5' : 'h-10 w-10'
+            } ${showLayerMenu ? MAP_TOOL_BTN_ACTIVE : MAP_TOOL_BTN_IDLE}`}
           >
-            <Layers className="h-4.5 w-4.5" />
+            <Layers className="h-4 w-4" />
           </button>
 
           {showLayerMenu && (
-            <div className="absolute right-12 top-0 flex max-h-[68dvh] w-[184px] flex-col overflow-y-auto rounded-xl bg-white/92 p-1.5 shadow-xl backdrop-blur-md ring-1 ring-white/55">
+            <div
+              className={`absolute top-0 flex w-[184px] flex-col overflow-y-auto rounded-xl bg-white/92 p-1.5 shadow-xl backdrop-blur-md ring-1 ring-white/55 ${
+                isMobileLandscape ? 'right-10 max-h-[80dvh]' : 'right-12 max-h-[68dvh]'
+              }`}
+            >
               <div className="flex items-center gap-1 px-2 pb-1 pt-0.5 text-[9.5px] font-bold uppercase tracking-wide text-amber-600">
                 <Star className="h-2.5 w-2.5 fill-amber-500 text-amber-500" />
                 Mapbox GL JS (Ưu tiên)
@@ -2008,11 +2240,11 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
             title={isMapLocked ? 'Mở khóa bản đồ' : 'Khóa vùng bản đồ (cắt ảnh làm việc)'}
             aria-label={isMapLocked ? 'Mở khóa bản đồ' : 'Khóa vùng bản đồ'}
             aria-pressed={isMapLocked}
-            className={`flex h-10 w-10 items-center justify-center rounded-xl transition active:scale-95 ${
-              isMapLocked ? MAP_TOOL_BTN_ACTIVE : MAP_TOOL_BTN_IDLE
-            }`}
+            className={`flex items-center justify-center rounded-xl transition active:scale-95 ${
+              isMobileLandscape ? 'h-8.5 w-8.5' : 'h-10 w-10'
+            } ${isMapLocked ? MAP_TOOL_BTN_ACTIVE : MAP_TOOL_BTN_IDLE}`}
           >
-            <MapLockIcon locked={isMapLocked} className="h-4.5 w-4.5" />
+            <MapLockIcon locked={isMapLocked} className="h-4 w-4" />
           </button>
         )}
 
@@ -2021,9 +2253,11 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
           onClick={onLocateMe}
           title="GPS của tôi"
           aria-label="GPS của tôi"
-          className={`flex h-10 w-10 items-center justify-center rounded-xl transition active:scale-95 ${MAP_TOOL_BTN_IDLE}`}
+          className={`flex items-center justify-center rounded-xl transition active:scale-95 ${
+            isMobileLandscape ? 'h-8.5 w-8.5' : 'h-10 w-10'
+          } ${MAP_TOOL_BTN_IDLE}`}
         >
-          <LocateFixed className="h-4.5 w-4.5" />
+          <LocateFixed className="h-4 w-4" />
         </button>
 
         {points.length > 0 && (
@@ -2040,34 +2274,61 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
             }}
             title="Xem toàn tuyến"
             aria-label="Xem toàn tuyến"
-            className={`flex h-10 w-10 items-center justify-center rounded-xl transition active:scale-95 ${MAP_TOOL_BTN_IDLE}`}
+            className={`flex items-center justify-center rounded-xl transition active:scale-95 ${
+              isMobileLandscape ? 'h-8.5 w-8.5' : 'h-10 w-10'
+            } ${MAP_TOOL_BTN_IDLE}`}
           >
-            <Maximize2 className="h-4.5 w-4.5" />
+            <Maximize2 className="h-4 w-4" />
           </button>
         )}
 
-        <div className="flex flex-col overflow-hidden rounded-xl bg-white/30 shadow-sm ring-1 ring-white/30 backdrop-blur-sm">
-          <button
-            type="button"
-            disabled={!canUndo}
-            onClick={onUndo}
-            title="Hoàn tác (Ctrl+Z)"
-            aria-label="Hoàn tác"
-            className="flex h-9 w-10 items-center justify-center border-b border-white/35 text-slate-950/85 transition active:scale-95 active:bg-white/85 hover:bg-white/55 disabled:opacity-35 disabled:pointer-events-none"
-          >
-            <Undo2 className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            disabled={!canRedo}
-            onClick={onRedo}
-            title="Làm lại (Ctrl+Y)"
-            aria-label="Làm lại"
-            className="flex h-9 w-10 items-center justify-center text-slate-950/85 transition active:scale-95 active:bg-white/85 hover:bg-white/55 disabled:opacity-35 disabled:pointer-events-none"
-          >
-            <Redo2 className="h-4 w-4" />
-          </button>
-        </div>
+        {isMobileLandscape ? (
+          <>
+            <button
+              type="button"
+              disabled={!canUndo}
+              onClick={onUndo}
+              title="Hoàn tác (Ctrl+Z)"
+              aria-label="Hoàn tác"
+              className={`flex h-8.5 w-8.5 items-center justify-center rounded-xl transition active:scale-95 disabled:opacity-35 disabled:pointer-events-none ${MAP_TOOL_BTN_IDLE}`}
+            >
+              <Undo2 className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              disabled={!canRedo}
+              onClick={onRedo}
+              title="Làm lại (Ctrl+Y)"
+              aria-label="Làm lại"
+              className={`flex h-8.5 w-8.5 items-center justify-center rounded-xl transition active:scale-95 disabled:opacity-35 disabled:pointer-events-none ${MAP_TOOL_BTN_IDLE}`}
+            >
+              <Redo2 className="h-4 w-4" />
+            </button>
+          </>
+        ) : (
+          <div className="flex flex-col overflow-hidden rounded-xl bg-white/30 shadow-sm ring-1 ring-white/30 backdrop-blur-sm">
+            <button
+              type="button"
+              disabled={!canUndo}
+              onClick={onUndo}
+              title="Hoàn tác (Ctrl+Z)"
+              aria-label="Hoàn tác"
+              className="flex h-9 w-10 items-center justify-center border-b border-white/35 text-slate-950/85 transition active:scale-95 active:bg-white/85 hover:bg-white/55 disabled:opacity-35 disabled:pointer-events-none"
+            >
+              <Undo2 className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              disabled={!canRedo}
+              onClick={onRedo}
+              title="Làm lại (Ctrl+Y)"
+              aria-label="Làm lại"
+              className="flex h-9 w-10 items-center justify-center text-slate-950/85 transition active:scale-95 active:bg-white/85 hover:bg-white/55 disabled:opacity-35 disabled:pointer-events-none"
+            >
+              <Redo2 className="h-4 w-4" />
+            </button>
+          </div>
+        )}
 
         {mode === 'auto' && lastPoint && (
           <button
@@ -2077,9 +2338,11 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
             }}
             title="Tới điểm cuối"
             aria-label="Tới điểm cuối"
-            className={`flex h-10 w-10 items-center justify-center rounded-xl transition active:scale-95 ${MAP_TOOL_BTN_IDLE}`}
+            className={`flex items-center justify-center rounded-xl transition active:scale-95 ${
+              isMobileLandscape ? 'h-8.5 w-8.5' : 'h-10 w-10'
+            } ${MAP_TOOL_BTN_IDLE}`}
           >
-            <Crosshair className="h-4.5 w-4.5" />
+            <Crosshair className="h-4 w-4" />
           </button>
         )}
       </div>
