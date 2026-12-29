@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>ThủyLộ GIS — Khảo Sát Tuyến Cấp Nước</title>
+    <meta name="description" content="Ứng dụng web di động khảo sát hướng tuyến cấp nước và hạ tầng kỹ thuật tại Việt Nam: WGS-84 & VN-2000, lọc GPS, rút gọn RDP, đóng dấu ảnh và xuất DXF/KMZ/Excel." />
+    <meta property="og:title" content="ThủyLộ GIS — Khảo Sát Tuyến Cấp Nước" />
+    <meta property="og:description" content="Khảo sát tuyến ống cấp nước ngoại tuyến với hệ tọa độ kép VN-2000, chụp ảnh gắn watermark và xuất tệp AutoCAD DXF, Excel, Google Earth KMZ." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="ThủyLộ GIS" />
+    <link rel="manifest" href="/manifest.json" crossorigin="use-credentials" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/pwa-512x512.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body class="bg-slate-950 text-slate-900 antialiased overflow-hidden">
+    <div id="root">
+      <div id="thuylo-boot-fallback" style="display:flex;min-height:100vh;align-items:center;justify-content:center;background:#020617;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;padding:24px;text-align:center;">
+        <div style="max-width:320px;">
+          <div style="font-weight:700;font-size:16px;color:#38bdf8;">ThủyLộ GIS</div>
+          <div id="thuylo-boot-msg" style="margin-top:8px;font-size:12px;color:#94a3b8;">Đang khởi động ứng dụng...</div>
+          <button id="thuylo-boot-reset" type="button" style="display:none;margin-top:16px;padding:10px 16px;border-radius:12px;border:none;background:#0284c7;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">Xóa bộ nhớ đệm &amp; Tải lại</button>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var resetBtn = document.getElementById('thuylo-boot-reset');
+        var msgEl = document.getElementById('thuylo-boot-msg');
+        function clearAndReload() {
+          try {
+            var p = [];
+            if ('serviceWorker' in navigator) {
+              p.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
+                return Promise.all(regs.map(function (r) { return r.unregister(); }));
+              }));
+            }
+            if ('caches' in window) {
+              p.push(caches.keys().then(function (keys) {
+                return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+              }));
+            }
+            Promise.all(p).finally(function () {
+              var u = new URL(window.location.href);
+              u.searchParams.set('_r', String(Date.now()));
+              window.location.replace(u.toString());
+            });
+          } catch (e) {
+            window.location.reload();
+          }
+        }
+        if (resetBtn) resetBtn.addEventListener('click', clearAndReload);
+        setTimeout(function () {
+          var el = document.getElementById('thuylo-boot-fallback');
+          if (el && resetBtn && msgEl) {
+            msgEl.textContent = 'Trình duyệt đang giữ bộ nhớ đệm cũ hoặc kết nối chậm.';
+            resetBtn.style.display = 'inline-block';
+          }
+        }, 5500);
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

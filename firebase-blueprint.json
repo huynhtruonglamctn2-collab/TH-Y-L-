@@ -1,0 +1,118 @@
+{
+  "entities": {
+    "SurveyProjectDoc": {
+      "title": "SurveyProjectDoc",
+      "description": "Cloud-synced water supply survey project owned by an authenticated user. Excludes binary photos and heavy local reference layers.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the project owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "description": "Project document identifier matching the Firestore path ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the water supply route project.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "investor": {
+          "type": "string",
+          "description": "Optional project investor or agency name.",
+          "maxLength": 160
+        },
+        "notes": {
+          "type": "string",
+          "description": "Field notes and remarks for the project.",
+          "maxLength": 1000
+        },
+        "provinceId": {
+          "type": "string",
+          "description": "Province identifier used to determine the VN-2000 central meridian.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "zone": {
+          "type": "number",
+          "description": "VN-2000 projection zone width (3 or 6 degrees).",
+          "enum": [3, 6]
+        },
+        "points": {
+          "type": "array",
+          "description": "Ordered main route survey points (maximum 500 points per project document)."
+        },
+        "branches": {
+          "type": "array",
+          "description": "Secondary branch routes attached to the project (maximum 20 branches per project document)."
+        },
+        "standalonePoints": {
+          "type": "array",
+          "description": "Unconnected standalone survey nodes attached to the project (maximum 500 points per project document)."
+        },
+        "pointCount": {
+          "type": "number",
+          "description": "Cached count of main route points for fast list previews."
+        },
+        "branchCount": {
+          "type": "number",
+          "description": "Cached count of branch routes."
+        },
+        "totalLengthMeters": {
+          "type": "number",
+          "description": "Cached total length (main + branches) in meters."
+        },
+        "isSample": {
+          "type": "boolean",
+          "description": "Whether the project originated from the built-in sample route."
+        },
+        "clientUpdatedAt": {
+          "type": "number",
+          "description": "Client-side epoch millisecond timestamp for local-vs-cloud conflict comparison."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned Firestore creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned Firestore last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "projectId",
+        "name",
+        "notes",
+        "provinceId",
+        "zone",
+        "points",
+        "branches",
+        "pointCount",
+        "branchCount",
+        "totalLengthMeters",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": {
+      "schema": {
+        "$ref": "#/entities/SurveyProjectDoc"
+      },
+      "description": "Private cloud-synced water supply route projects scoped to ownerId."
+    }
+  }
+}

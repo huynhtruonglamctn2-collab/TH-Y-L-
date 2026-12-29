@@ -1,0 +1,11 @@
+{
+  "name": "Remix ThủyLộ GIS — Khảo Sát Tuyến Cấp Nước",
+  "description": "Ứng dụng khảo sát hướng tuyến cấp nước và hạ tầng kỹ thuật tại Việt Nam: bản đồ vệ tinh kép WGS-84 \u0026 VN-2000, tâm ngắm thủ công, ghi tuyến tự động lọc GPS/RDP, chụp ảnh đóng dấu tọa độ, xuất AutoCAD DXF, Excel và Google Earth KMZ.",
+  "requestFramePermissions": [
+    "geolocation",
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

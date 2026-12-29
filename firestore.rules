@@ -1,0 +1,160 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable hardened global helpers
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isValidPointsList(list) {
+      return list is list && list.size() <= 500 && (list.size() == 0 || list[0] is map);
+    }
+
+    function isValidOptionalPointsList(data, field) {
+      return !(field in data) || isValidPointsList(data[field]);
+    }
+
+    function isValidBranchesList(list) {
+      return list is list && list.size() <= 20 && (list.size() == 0 || list[0] is map);
+    }
+
+    // Validation blueprint matching firebase-blueprint.json SurveyProjectDoc
+    function isValidSurveyProject(data) {
+      let requiredKeys = [
+        'ownerId',
+        'projectId',
+        'name',
+        'notes',
+        'provinceId',
+        'zone',
+        'points',
+        'branches',
+        'pointCount',
+        'branchCount',
+        'totalLengthMeters',
+        'clientUpdatedAt',
+        'createdAt',
+        'updatedAt'
+      ];
+      let allowedKeys = [
+        'ownerId',
+        'projectId',
+        'name',
+        'investor',
+        'notes',
+        'provinceId',
+        'zone',
+        'points',
+        'branches',
+        'standalonePoints',
+        'pointCount',
+        'branchCount',
+        'totalLengthMeters',
+        'isSample',
+        'clientUpdatedAt',
+        'createdAt',
+        'updatedAt'
+      ];
+      return data.keys().hasAll(requiredKeys)
+        && data.keys().hasOnly(allowedKeys)
+        && isValidId(data.ownerId)
+        && isValidId(data.projectId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && isValidOptionalString(data, 'investor', 160)
+        && data.notes is string && data.notes.size() <= 1000
+        && data.provinceId is string && data.provinceId.size() >= 1 && data.provinceId.size() <= 64
+        && (data.zone == 3 || data.zone == 6)
+        && isValidPointsList(data.points)
+        && isValidBranchesList(data.branches)
+        && isValidOptionalPointsList(data, 'standalonePoints')
+        && data.pointCount is int && data.pointCount >= 0 && data.pointCount <= 500
+        && data.pointCount == data.points.size()
+        && data.branchCount is int && data.branchCount >= 0 && data.branchCount <= 20
+        && data.branchCount == data.branches.size()
+        && (data.totalLengthMeters is int || data.totalLengthMeters is float)
+        && data.totalLengthMeters >= 0 && data.totalLengthMeters <= 10000000
+        && isValidOptionalBool(data, 'isSample')
+        && (data.clientUpdatedAt is int || data.clientUpdatedAt is float)
+        && data.clientUpdatedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Private cloud-synced survey projects scoped strictly to ownerId
+    match /projects/{projectId} {
+      allow get: if isSignedIn()
+        && isValidId(projectId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedEmail()
+        && isValidId(projectId)
+        && isValidSurveyProject(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().projectId == projectId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedEmail()
+        && isValidId(projectId)
+        && isValidSurveyProject(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().projectId == existing().projectId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'investor',
+          'notes',
+          'provinceId',
+          'zone',
+          'points',
+          'branches',
+          'standalonePoints',
+          'pointCount',
+          'branchCount',
+          'totalLengthMeters',
+          'isSample',
+          'clientUpdatedAt',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedEmail()
+        && isValidId(projectId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}
