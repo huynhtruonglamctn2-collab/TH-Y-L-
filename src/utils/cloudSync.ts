@@ -145,7 +145,13 @@ export async function pushProjectToCloud(
   const sanitizedPoints = stripUndefinedDeep(rawPoints);
   const sanitizedBranches = stripUndefinedDeep(rawBranches);
   const sanitizedStandalone = stripUndefinedDeep(rawStandalone);
-  const summary = computeNetworkQuantitySummary(rawPoints, rawBranches);
+  const summary = computeNetworkQuantitySummary(
+    rawPoints,
+    rawBranches,
+    project.pipeLinks || [],
+    rawStandalone,
+    Boolean(project.unifiedGraph)
+  );
   const totalLengthMeters = Math.min(10_000_000, Math.max(0, Math.round(summary.totalLength * 100) / 100));
 
   const basePayload: Record<string, unknown> = {

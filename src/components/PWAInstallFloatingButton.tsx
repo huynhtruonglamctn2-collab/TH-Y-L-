@@ -132,8 +132,8 @@ export const PWAInstallFloatingButton: React.FC<PWAInstallFloatingButtonProps> =
     placement === 'screen'
       ? 'fixed left-[max(0.75rem,env(safe-area-inset-left))] bottom-[max(1rem,env(safe-area-inset-bottom))] z-30'
       : compactDock
-        ? 'fixed left-[max(0.625rem,env(safe-area-inset-left))] bottom-[calc(4.25rem+env(safe-area-inset-bottom))] sm:bottom-[max(1rem,env(safe-area-inset-bottom))] sm:left-3 z-[25]'
-        : 'fixed left-[max(0.625rem,env(safe-area-inset-left))] bottom-[calc(6.85rem+env(safe-area-inset-bottom))] sm:bottom-[max(1rem,env(safe-area-inset-bottom))] sm:left-3 z-[25]';
+        ? 'fixed left-[max(0.625rem,env(safe-area-inset-left))] bottom-[calc(4.25rem+env(safe-area-inset-bottom))] sm:bottom-[max(2.5rem,calc(2rem+env(safe-area-inset-bottom)))] sm:left-3 z-[25]'
+        : 'fixed left-[max(0.625rem,env(safe-area-inset-left))] bottom-[calc(6.85rem+env(safe-area-inset-bottom))] sm:bottom-[max(2.5rem,calc(2rem+env(safe-area-inset-bottom)))] sm:left-3 z-[25]';
 
   return (
     <>

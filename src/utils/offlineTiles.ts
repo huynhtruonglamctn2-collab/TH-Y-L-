@@ -53,7 +53,9 @@ export function buildTileUrlsForBounds(
         } else if (effective === 'street') {
           urls.push(`https://tile.openstreetmap.org/${z}/${x}/${y}.png`);
         } else if (effective === 'carto') {
-          urls.push(`https://a.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`);
+          urls.push(
+            `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`
+          );
         } else if (effective === 'hybrid') {
           urls.push(
             `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`
@@ -67,7 +69,7 @@ export function buildTileUrlsForBounds(
             `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`
           );
           urls.push(
-            `https://a.basemaps.cartocdn.com/rastertiles/voyager_only_labels/${z}/${x}/${y}.png`
+            `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`
           );
         }
       }

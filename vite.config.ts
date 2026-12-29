@@ -39,8 +39,10 @@ function computeSourceLastModifiedMs(rootDir: string): number {
   return latest > 0 ? Math.floor(latest) : Date.now();
 }
 
+const ROOT_DIR = import.meta.dirname;
+
 export default defineConfig(() => {
-  const lastModifiedMs = computeSourceLastModifiedMs(__dirname);
+  const lastModifiedMs = computeSourceLastModifiedMs(ROOT_DIR);
   const lastModifiedIso = new Date(lastModifiedMs).toISOString();
 
   return {
@@ -57,7 +59,7 @@ export default defineConfig(() => {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
         ...(() => {
-          let resolvedOutDir = path.resolve(__dirname, 'dist');
+          let resolvedOutDir = path.resolve(ROOT_DIR, 'dist');
           return {
             configResolved(config: { root: string; build: { outDir: string } }): void {
               resolvedOutDir = path.resolve(config.root, config.build.outDir);
@@ -66,7 +68,7 @@ export default defineConfig(() => {
               if (error) {
                 return;
               }
-              const srcAssets = path.resolve(__dirname, 'src/assets');
+              const srcAssets = path.resolve(ROOT_DIR, 'src/assets');
               const distAssets = path.resolve(resolvedOutDir, 'src/assets');
               if (fs.existsSync(resolvedOutDir) && fs.existsSync(srcAssets)) {
                 fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -98,7 +100,7 @@ export default defineConfig(() => {
     resolve: {
       dedupe: ['react', 'react-dom'],
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(ROOT_DIR, '.'),
       },
     },
     server: {

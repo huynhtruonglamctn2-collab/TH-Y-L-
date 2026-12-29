@@ -386,15 +386,26 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
       ).addTo(group);
     };
 
-    const addCartoLabels = () => {
+    const addReferenceLabels = (includeRoads = false) => {
+      if (includeRoads) {
+        L.tileLayer(
+          'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
+          {
+            maxZoom: 20,
+            maxNativeZoom: 18,
+            opacity: 0.7,
+            crossOrigin: 'anonymous',
+          }
+        ).addTo(group);
+      }
       L.tileLayer(
-        'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}.png',
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
         {
-          subdomains: 'abcd',
           maxZoom: 20,
-          maxNativeZoom: 19,
+          maxNativeZoom: 18,
+          opacity: 0.95,
           crossOrigin: 'anonymous',
-          attribution: '&copy; CARTO &copy; OSM',
+          attribution: 'Labels &copy; Esri',
         }
       ).addTo(group);
     };
@@ -422,13 +433,12 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
       }).addTo(group);
     } else if (effectiveBasemap === 'carto') {
       L.tileLayer(
-        'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
         {
-          subdomains: 'abcd',
           maxZoom: 20,
-          maxNativeZoom: 19,
+          maxNativeZoom: 18,
           crossOrigin: 'anonymous',
-          attribution: '&copy; CARTO &copy; OpenStreetMap',
+          attribution: 'Tiles &copy; Esri',
         }
       ).addTo(group);
     } else if (effectiveBasemap === 'satellite') {
@@ -441,7 +451,7 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
         attribution: 'Wayback &copy; Esri',
       }).addTo(group);
       if (showWaybackLabels) {
-        addCartoLabels();
+        addReferenceLabels(true);
       }
     } else if (effectiveBasemap === 'hybrid_carto') {
       addEsriImagery();
@@ -450,11 +460,11 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
         {
           maxZoom: 20,
           maxNativeZoom: 18,
-          opacity: 0.65,
+          opacity: 0.7,
           crossOrigin: 'anonymous',
         }
       ).addTo(group);
-      addCartoLabels();
+      addReferenceLabels(false);
     } else {
       // Hybrid: Satellite + ArcGIS Streets/Transportation + Places
       addEsriImagery();

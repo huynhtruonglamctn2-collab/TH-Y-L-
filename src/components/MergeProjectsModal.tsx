@@ -145,7 +145,13 @@ export const MergeProjectsModal: React.FC<MergeProjectsModalProps> = ({
               {projects.map((p) => {
                 const checked = selectedIds.includes(p.id);
                 const prov = getProvinceById(p.provinceId);
-                const net = computeNetworkQuantitySummary(p.points, p.branches || []);
+                const net = computeNetworkQuantitySummary(
+                  p.points,
+                  p.branches || [],
+                  p.pipeLinks || [],
+                  p.standalonePoints || [],
+                  Boolean(p.unifiedGraph)
+                );
                 const ptCount =
                   p.points.length +
                   (p.branches || []).reduce((s, b) => s + b.points.length, 0) +

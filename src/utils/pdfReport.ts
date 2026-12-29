@@ -787,15 +787,14 @@ async function fetchOsmTileWithFallback(
   ty: number,
   style: Exclude<PdfMapStyle, 'grid'>
 ): Promise<{ img: HTMLImageElement | null; usedFallback: boolean }> {
-  const sub = ['a', 'b', 'c'][Math.abs(tx + ty) % 3];
   const primaryUrl =
     style === 'osm-light'
-      ? `https://${sub}.basemaps.cartocdn.com/light_all/${z}/${tx}/${ty}.png`
+      ? `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/${z}/${ty}/${tx}`
       : `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`;
   const fallbackUrl =
     style === 'osm-light'
       ? `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`
-      : `https://${sub}.basemaps.cartocdn.com/rastertiles/voyager/${z}/${tx}/${ty}.png`;
+      : `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${ty}/${tx}`;
 
   const primary = await loadCorsTileImage(primaryUrl, 5000);
   if (primary) return { img: primary, usedFallback: false };
