@@ -90,6 +90,7 @@ import { DXF_COLOR_PRESETS, parseDxfText, ParsedDxfDocument } from './utils/dxfI
 import { getProvinceById } from './data/vnProvinces';
 import { useMobileLandscape } from './hooks/useMobileLandscape';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
+import { TempCoordinatePin } from './utils/coordinateParser';
 import { MapViewportCapture } from './utils/mapViewportPrint';
 import {
   BasemapType,
@@ -380,6 +381,8 @@ export default function App() {
   const [editingPoint, setEditingPoint] = useState<SurveyPoint | null>(null);
   const [viewingPoint, setViewingPoint] = useState<{ point: SurveyPoint; routeId: 'main' | string } | null>(null);
   const [showSearchPanel, setShowSearchPanel] = useState(false);
+  const [tempCoordPin, setTempCoordPin] = useState<TempCoordinatePin | null>(null);
+  const [tempPinCardCollapsed, setTempPinCardCollapsed] = useState(false);
   const [highlightedPointId, setHighlightedPointId] = useState<string | null>(null);
   const [syncingChanges, setSyncingChanges] = useState(false);
   const [editingSegment, setEditingSegment] = useState<PipeSegmentTarget | null>(null);
@@ -3534,6 +3537,41 @@ export default function App() {
     setEditingPoint(item.point);
   }, []);
 
+  const handleSelectSearchCoordinate = useCallback(
+    (pin: TempCoordinatePin) => {
+      setShowSearchPanel(false);
+      setSelectedRefPoint(null);
+      setViewingPoint(null);
+      setEditingPoint(null);
+      setEditingSegment(null);
+      setTempCoordPin(pin);
+      setTempPinCardCollapsed(false);
+      setCenterCoord({ lat: pin.lat, lon: pin.lon });
+      setRecenterTrigger({
+        lat: pin.lat,
+        lon: pin.lon,
+        zoom: 19,
+        seq: Date.now(),
+      });
+      notify(
+        `Đã cắm ghim tạm tại X/N ${formatCoordVN(pin.northing, 2)} · Y/E ${formatCoordVN(pin.easting, 2)}`
+      );
+    },
+    [notify]
+  );
+
+  const handleFocusTempPin = useCallback(() => {
+    if (!tempCoordPin) return;
+    setTempPinCardCollapsed(false);
+    setCenterCoord({ lat: tempCoordPin.lat, lon: tempCoordPin.lon });
+    setRecenterTrigger({
+      lat: tempCoordPin.lat,
+      lon: tempCoordPin.lon,
+      zoom: 19,
+      seq: Date.now(),
+    });
+  }, [tempCoordPin]);
+
   const handleSyncAllChanges = useCallback(async () => {
     if (syncingChanges || driveBusy) return;
     const proj = activeProjectRef.current;
@@ -5009,6 +5047,16 @@ export default function App() {
           selectedBendIndex={selectedBendIndex}
           onSelectBendVertex={(idx) => setSelectedBendIndex((prev) => (prev === idx ? null : idx))}
           stakeoutTarget={stakeoutTarget}
+          tempPin={
+            tempCoordPin
+              ? {
+                  lat: tempCoordPin.lat,
+                  lon: tempCoordPin.lon,
+                  label: `Ghim tạm (${tempCoordPin.kindLabel})`,
+                }
+              : null
+          }
+          onSelectTempPin={handleFocusTempPin}
           insertHighlightSegment={
             resolvedInsertTarget
               ? {
@@ -5099,6 +5147,16 @@ export default function App() {
           selectedBendIndex={selectedBendIndex}
           onSelectBendVertex={(idx) => setSelectedBendIndex((prev) => (prev === idx ? null : idx))}
           stakeoutTarget={stakeoutTarget}
+          tempPin={
+            tempCoordPin
+              ? {
+                  lat: tempCoordPin.lat,
+                  lon: tempCoordPin.lon,
+                  label: `Ghim tạm (${tempCoordPin.kindLabel})`,
+                }
+              : null
+          }
+          onSelectTempPin={handleFocusTempPin}
           insertHighlightSegment={
             resolvedInsertTarget
               ? {
@@ -5884,9 +5942,14 @@ export default function App() {
         photos={photos}
         nodeTypes={nodeTypes}
         showInfoBar={showInfoBar}
+        centralMeridian={activeProvince.centralMeridian}
+        zone={activeZone}
+        provinceName={activeProvince.name}
         onClose={() => setShowSearchPanel(false)}
         onSelectResult={handleSelectSearchResult}
+        onSelectCoordinate={handleSelectSearchCoordinate}
         onEditResult={handleEditSearchResult}
+        onNotify={notify}
       />
 
       {/* Offline Chip */}
@@ -5904,6 +5967,7 @@ export default function App() {
       {/* Bottom-left PWA Install Button ("Cài đặt ngay") */}
       {!isMobileLandscape &&
         !selectedRefPoint &&
+        !tempCoordPin &&
         !repositioningPoint &&
         !connectPipeActive &&
         !copyPipeStyleActive &&
@@ -5918,6 +5982,164 @@ export default function App() {
 
       {/* Compact Mobile Thumb-Zone Bottom Dock (Translucent Frosted Glass) */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-2.5 pb-safe">
+        {/* Temporary Google-Maps-Style Coordinate Pin Pill (never saved or exported) */}
+        {tempCoordPin && !selectedRefPoint && (
+          tempPinCardCollapsed ? (
+            <div className="pointer-events-auto mx-auto mb-2 flex w-fit max-w-full items-center gap-1.5 rounded-full bg-slate-900/92 px-2.5 py-1.5 text-white shadow-xl backdrop-blur-md ring-1 ring-rose-400/60">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-500 text-white">
+                <MapPin className="h-3 w-3" />
+              </span>
+              <span className="truncate font-mono text-[10.5px] font-bold text-rose-100">
+                Ghim tạm
+              </span>
+              <button
+                type="button"
+                onClick={handleFocusTempPin}
+                className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-white/25 active:scale-95"
+              >
+                Về ghim
+              </button>
+              <button
+                type="button"
+                onClick={() => setTempPinCardCollapsed(false)}
+                className="rounded-full bg-sky-500/25 px-2 py-0.5 text-[10px] font-bold text-sky-200 hover:bg-sky-500/35 active:scale-95"
+              >
+                Mở
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTempCoordPin(null);
+                  setTempPinCardCollapsed(false);
+                  notify('Đã bỏ ghim định vị tạm thời');
+                }}
+                aria-label="Bỏ ghim tạm"
+                title="Bỏ ghim tạm"
+                className="flex h-5 w-5 items-center justify-center rounded-full bg-rose-500/25 text-rose-200 hover:bg-rose-500/40 active:scale-95"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          ) : (
+            <div className="pointer-events-auto mx-auto mb-2 max-w-md rounded-2xl bg-slate-900/94 p-2.5 text-white shadow-2xl backdrop-blur-md ring-1 ring-rose-400/55">
+              {(() => {
+                const liveVN = wgs84ToVN2000(
+                  tempCoordPin.lat,
+                  tempCoordPin.lon,
+                  activeProvince.centralMeridian,
+                  activeZone
+                );
+                return (
+                  <>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 rounded bg-rose-500/25 px-1.5 py-0.5 text-[9.5px] font-bold text-rose-200 ring-1 ring-rose-400/40">
+                            <MapPin className="h-2.5 w-2.5" />
+                            GHIM TẠM
+                          </span>
+                          <span className="truncate text-[11px] font-bold text-white">
+                            {tempCoordPin.kindLabel}
+                          </span>
+                        </div>
+                        <div className="mt-1 truncate font-mono text-[10.5px] font-semibold text-sky-200">
+                          X/N {formatCoordVN(liveVN.northing, 2)} · Y/E {formatCoordVN(liveVN.easting, 2)}
+                        </div>
+                        <div className="truncate font-mono text-[9.5px] text-slate-300">
+                          WGS-84: {formatLatLon(tempCoordPin.lat, 6)}, {formatLatLon(tempCoordPin.lon, 6)}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setTempPinCardCollapsed(true)}
+                          title="Thu gọn thẻ (vẫn giữ ghim đỏ trên bản đồ)"
+                          className="h-7 rounded-lg bg-white/10 px-2 text-[10px] font-semibold text-slate-200 hover:bg-white/20 active:scale-95"
+                        >
+                          Thu gọn
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTempCoordPin(null);
+                            setTempPinCardCollapsed(false);
+                            notify('Đã bỏ ghim định vị tạm thời');
+                          }}
+                          aria-label="Bỏ ghim tạm"
+                          title="Bỏ ghim tạm khỏi bản đồ"
+                          className="flex h-7 items-center gap-1 rounded-lg bg-rose-500/25 px-2 text-[10px] font-bold text-rose-200 ring-1 ring-rose-400/35 hover:bg-rose-500/40 active:scale-95"
+                        >
+                          <X className="h-3 w-3" />
+                          Bỏ ghim
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="mt-2 grid grid-cols-3 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsViewMode(false);
+                          setCenterCoord({ lat: tempCoordPin.lat, lon: tempCoordPin.lon });
+                          setRecenterTrigger({
+                            lat: tempCoordPin.lat,
+                            lon: tempCoordPin.lon,
+                            zoom: 19,
+                            seq: Date.now(),
+                          });
+                          openCreatePointDialogAt(tempCoordPin.lat, tempCoordPin.lon, {
+                            source: 'manual_node',
+                          });
+                        }}
+                        className="flex h-9 items-center justify-center gap-1 rounded-xl bg-emerald-600 px-2 text-[10.5px] font-bold text-white shadow-xs transition hover:bg-emerald-500 active:scale-[0.98]"
+                      >
+                        <Plus className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">Chấm nút</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const virtualPt: SurveyPoint = {
+                            id: `temp_pin_${Date.now()}`,
+                            order: 0,
+                            name: 'Ghim tọa độ tạm',
+                            nodeType: 'normal',
+                            lat: tempCoordPin.lat,
+                            lon: tempCoordPin.lon,
+                            northing: liveVN.northing,
+                            easting: liveVN.easting,
+                            diameter: '',
+                            material: '',
+                            surface: '',
+                            note: tempCoordPin.inputText,
+                            timestamp: Date.now(),
+                            source: 'manual_node',
+                          };
+                          setStakeoutTarget(virtualPt);
+                          handleLocateMe();
+                          notify('Đang bật dẫn đường GPS tới ghim tạm');
+                        }}
+                        className="flex h-9 items-center justify-center gap-1 rounded-xl bg-sky-600 px-2 text-[10.5px] font-bold text-white shadow-xs transition hover:bg-sky-500 active:scale-[0.98]"
+                      >
+                        <Navigation className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">Dẫn đường</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleFocusTempPin}
+                        className="flex h-9 items-center justify-center gap-1 rounded-xl bg-white/15 px-2 text-[10.5px] font-bold text-white ring-1 ring-white/20 transition hover:bg-white/25 active:scale-[0.98]"
+                      >
+                        <Crosshair className="h-3.5 w-3.5 shrink-0 text-rose-300" />
+                        <span className="truncate">Về ghim</span>
+                      </button>
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+          )
+        )}
+
         {/* Selected DXF Point Field Alignment & GPS Navigation Pill */}
         {selectedRefPoint && (
           <div className="pointer-events-auto mx-auto mb-2 max-w-md rounded-2xl bg-slate-900/92 p-2.5 text-white shadow-2xl backdrop-blur-md ring-1 ring-indigo-400/50">

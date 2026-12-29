@@ -37,6 +37,7 @@ import {
 } from '../utils/geometry';
 import { getMapboxAccessToken, isMapboxConfigured } from '../utils/mapQuota';
 import { MapViewportCapture } from '../utils/mapViewportPrint';
+import { TEMP_PIN_MARKER_HTML } from '../utils/coordinateParser';
 import { getNodeMeta } from '../utils/nodeTypes';
 import { buildLinkPipeKey, buildSegmentPipeKey } from '../utils/pipeMedia';
 import { MAP_TOOL_BTN_ACTIVE, MAP_TOOL_BTN_IDLE, MapLockIcon } from './MapLockIcon';
@@ -90,6 +91,8 @@ interface MapboxSurveyMapProps {
   rulerActive?: boolean;
   rulerPoints?: { lat: number; lon: number }[];
   stakeoutTarget?: SurveyPoint | null;
+  tempPin?: { lat: number; lon: number; label?: string } | null;
+  onSelectTempPin?: () => void;
   insertHighlightSegment?: {
     from: SurveyPoint;
     to: SurveyPoint;
@@ -291,6 +294,8 @@ export const MapboxSurveyMap: React.FC<MapboxSurveyMapProps> = ({
   rulerActive = false,
   rulerPoints = [],
   stakeoutTarget = null,
+  tempPin = null,
+  onSelectTempPin,
   insertHighlightSegment = null,
   pipeLinks = [],
   selectedPipeLinkId = null,
@@ -317,6 +322,9 @@ export const MapboxSurveyMap: React.FC<MapboxSurveyMapProps> = ({
   const secondaryMarkersRef = useRef<mapboxgl.Marker[]>([]);
   const pipeMediaMarkersRef = useRef<mapboxgl.Marker[]>([]);
   const bendEditMarkersRef = useRef<mapboxgl.Marker[]>([]);
+  const tempPinMarkerRef = useRef<mapboxgl.Marker | null>(null);
+  const onSelectTempPinRef = useRef(onSelectTempPin);
+  onSelectTempPinRef.current = onSelectTempPin;
   const styleReadyRef = useRef(false);
   const activeStyleRef = useRef<string>(getMapboxStyleUrl(basemap));
   const isMapLockedRef = useRef(isMapLocked);
@@ -1837,6 +1845,8 @@ export const MapboxSurveyMap: React.FC<MapboxSurveyMapProps> = ({
       pipeMediaMarkersRef.current = [];
       bendEditMarkersRef.current.forEach((m) => m.remove());
       bendEditMarkersRef.current = [];
+      tempPinMarkerRef.current?.remove();
+      tempPinMarkerRef.current = null;
       styleReadyRef.current = false;
       map.remove();
       mapRef.current = null;
@@ -2408,6 +2418,43 @@ export const MapboxSurveyMap: React.FC<MapboxSurveyMapProps> = ({
     if (!map || !styleReadyRef.current) return;
     syncUserLocationSources(map, userLocation);
   }, [userLocation]);
+
+  // Temporary Google-Maps-style search coordinate pin (never saved or exported)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (tempPinMarkerRef.current) {
+      tempPinMarkerRef.current.remove();
+      tempPinMarkerRef.current = null;
+    }
+    if (!map || !tempPin) return;
+
+    const el = document.createElement('div');
+    el.className = 'thuylo-temp-pin-icon';
+    el.style.zIndex = '25';
+    el.innerHTML = TEMP_PIN_MARKER_HTML;
+    if (tempPin.label) {
+      el.title = tempPin.label;
+    }
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onSelectTempPinRef.current?.();
+    });
+
+    const marker = new mapboxgl.Marker({
+      element: el,
+      anchor: 'bottom',
+    })
+      .setLngLat([tempPin.lon, tempPin.lat])
+      .addTo(map);
+    tempPinMarkerRef.current = marker;
+
+    return () => {
+      marker.remove();
+      if (tempPinMarkerRef.current === marker) {
+        tempPinMarkerRef.current = null;
+      }
+    };
+  }, [tempPin]);
 
   // Handle recenter requests
   useEffect(() => {

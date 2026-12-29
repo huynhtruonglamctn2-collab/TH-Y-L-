@@ -38,6 +38,7 @@ import {
 } from '../utils/geometry';
 import { getMapboxAccessToken, isMapboxConfigured } from '../utils/mapQuota';
 import { MapViewportCapture } from '../utils/mapViewportPrint';
+import { TEMP_PIN_MARKER_HTML } from '../utils/coordinateParser';
 import { getNodeMeta } from '../utils/nodeTypes';
 import { buildLinkPipeKey, buildSegmentPipeKey } from '../utils/pipeMedia';
 import { MAP_TOOL_BTN_ACTIVE, MAP_TOOL_BTN_IDLE, MapLockIcon } from './MapLockIcon';
@@ -91,6 +92,8 @@ interface SurveyMapProps {
   rulerActive?: boolean;
   rulerPoints?: { lat: number; lon: number }[];
   stakeoutTarget?: SurveyPoint | null;
+  tempPin?: { lat: number; lon: number; label?: string } | null;
+  onSelectTempPin?: () => void;
   insertHighlightSegment?: {
     from: SurveyPoint;
     to: SurveyPoint;
@@ -235,6 +238,8 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
   rulerActive = false,
   rulerPoints = [],
   stakeoutTarget = null,
+  tempPin = null,
+  onSelectTempPin,
   insertHighlightSegment = null,
   pipeLinks = [],
   selectedPipeLinkId = null,
@@ -258,6 +263,9 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const tempPinMarkerRef = useRef<L.Marker | null>(null);
+  const onSelectTempPinRef = useRef(onSelectTempPin);
+  onSelectTempPinRef.current = onSelectTempPin;
   const baseLayerGroupRef = useRef<L.LayerGroup | null>(null);
   const lockedSnapshotGroupRef = useRef<L.LayerGroup | null>(null);
   const refLayerGroupRef = useRef<L.LayerGroup | null>(null);
@@ -1880,6 +1888,47 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
       }
     }
   }, [rulerActive, rulerPoints, stakeoutTarget, insertHighlightSegment, connectPipeActive, connectFromPoint, connectWaypoints, editingBendsLinkId, selectedBendIndex, pipeLinks, mainPoints, points, branches, standalonePoints, userLocation, mapCenter]);
+
+  // Temporary Google-Maps-style search coordinate pin (never saved or exported)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (tempPinMarkerRef.current) {
+      tempPinMarkerRef.current.remove();
+      tempPinMarkerRef.current = null;
+    }
+    if (!map || !tempPin) return;
+
+    const icon = L.divIcon({
+      className: 'thuylo-temp-pin-icon',
+      html: TEMP_PIN_MARKER_HTML,
+      iconSize: [36, 40],
+      iconAnchor: [18, 40],
+    });
+    const marker = L.marker([tempPin.lat, tempPin.lon], {
+      icon,
+      zIndexOffset: 950,
+    }).addTo(map);
+
+    if (tempPin.label) {
+      marker.bindTooltip(escapeHtml(tempPin.label), {
+        direction: 'top',
+        offset: [0, -38],
+        opacity: 0.94,
+      });
+    }
+    marker.on('click', (e) => {
+      L.DomEvent.stopPropagation(e);
+      onSelectTempPinRef.current?.();
+    });
+    tempPinMarkerRef.current = marker;
+
+    return () => {
+      marker.remove();
+      if (tempPinMarkerRef.current === marker) {
+        tempPinMarkerRef.current = null;
+      }
+    };
+  }, [tempPin]);
 
   // User GPS blue dot + accuracy circle
   useEffect(() => {

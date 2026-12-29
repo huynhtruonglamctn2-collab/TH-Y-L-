@@ -172,6 +172,13 @@
   }
 }
 
+/* Temporary coordinate search pin (Leaflet & Mapbox) */
+.thuylo-temp-pin-icon {
+  background: transparent !important;
+  border: none !important;
+  overflow: visible !important;
+}
+
 /* Print working map sheet cleanly across desktop, iOS AirPrint, and Android Print */
 #thuylo-print-sheet {
   display: none;
