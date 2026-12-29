@@ -159,12 +159,16 @@
     padding: 0 4px !important;
   }
 
-  .leaflet-bottom.leaflet-left {
+  .leaflet-bottom.leaflet-left,
+  .mapboxgl-ctrl-bottom-left {
     left: env(safe-area-inset-left, 0px);
+    bottom: 58px !important;
   }
 
-  .leaflet-bottom.leaflet-right {
+  .leaflet-bottom.leaflet-right,
+  .mapboxgl-ctrl-bottom-right {
     right: env(safe-area-inset-right, 0px);
+    bottom: 70px !important;
   }
 }
 

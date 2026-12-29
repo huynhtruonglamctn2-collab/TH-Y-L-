@@ -5140,19 +5140,43 @@ export default function App() {
             </div>
           </button>
         ) : (
-          <div className="flex justify-center pl-10 pt-3">
-            <button
-              type="button"
-              onClick={() => {
-                setProjectsSheetTab('projects');
-                setShowProjectsModal(true);
-              }}
-              title={`Dự án đang làm: ${activeProject.name} (chạm để chuyển dự án)`}
-              className="pointer-events-auto inline-flex h-7 max-w-full items-center gap-1.5 rounded-lg bg-slate-900/78 px-2.5 text-[11px] font-semibold text-white/95 shadow-sm backdrop-blur-md ring-1 ring-white/15 transition hover:bg-slate-900/90 active:scale-[0.98]"
-            >
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-400" />
-              <span className="truncate">{activeProject.name}</span>
-            </button>
+          <div
+            className={`flex justify-center ${
+              isMobileLandscape ? 'pt-1.5' : 'pl-10 pt-3'
+            }`}
+          >
+            <div className="pointer-events-auto inline-flex h-7 max-w-full items-center overflow-hidden rounded-lg bg-slate-900/78 text-[11px] font-semibold text-white/95 shadow-sm backdrop-blur-md ring-1 ring-white/15">
+              <button
+                type="button"
+                onClick={() => {
+                  setProjectsSheetTab('projects');
+                  setShowProjectsModal(true);
+                }}
+                title={`Dự án đang làm: ${activeProject.name} (chạm để chuyển dự án)`}
+                className="inline-flex h-full min-w-0 items-center gap-1.5 px-2.5 transition hover:bg-white/10 active:scale-[0.98]"
+              >
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-400" />
+                <span className="truncate">{activeProject.name}</span>
+              </button>
+              {isMobileLandscape && (
+                <>
+                  <span className="h-3.5 w-px shrink-0 bg-white/20" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProjectsSheetTab('points');
+                      setShowProjectsModal(true);
+                    }}
+                    title="Mở danh sách nút & ống"
+                    className="inline-flex h-full shrink-0 items-center px-2 font-mono text-[10px] font-bold tabular-nums text-sky-300 transition hover:bg-white/10 active:opacity-80"
+                  >
+                    {isUnified
+                      ? `${formatDistance(networkQty?.totalLength || 0)} · ${activePoints.length} nút · ${(activeProject.pipeLinks || []).length} ống`
+                      : `${formatDistance(routeStats.totalLength)} · ${activePoints.length}đ`}
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         )}
 
@@ -6619,12 +6643,255 @@ export default function App() {
             )}
           </button>
         </div>
+        ) : isMobileLandscape ? (
+          <div className="flex items-end justify-between gap-2 pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.25rem,env(safe-area-inset-right))] pb-0.5">
+            {/* Bottom-Left Corner Cluster (Left Thumb): Compact Square Utility Tiles */}
+            <div className="pointer-events-auto flex flex-col items-start gap-1">
+              {!isUnified && activeBranch && (
+                <button
+                  type="button"
+                  onClick={handleFinishBranch}
+                  className="inline-flex h-6 items-center gap-1 rounded-lg bg-emerald-500 px-2 text-[10px] font-bold text-slate-950 shadow-md active:scale-95"
+                >
+                  <Check className="h-3 w-3" />
+                  Xong {activeBranch.name}
+                </button>
+              )}
+              <div className="flex items-center gap-1 rounded-2xl bg-slate-900/68 p-1 shadow-xl backdrop-blur-md ring-1 ring-white/20">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (mode === 'crosshair') {
+                      setMode('auto');
+                    } else {
+                      if (recordingState !== 'idle') {
+                        notify('Kết thúc ghi trước khi đổi.', 'warn');
+                        return;
+                      }
+                      setMode('crosshair');
+                    }
+                  }}
+                  title={mode === 'crosshair' ? 'Đang: Tâm ngắm (chạm để chuyển GPS)' : 'Đang: GPS (chạm để chuyển Tâm ngắm)'}
+                  className={`flex h-[42px] w-[42px] flex-col items-center justify-center gap-0.5 rounded-xl text-[9px] font-bold leading-none transition active:scale-95 ${
+                    mode === 'crosshair'
+                      ? 'bg-white/92 text-slate-900 shadow-xs'
+                      : 'bg-emerald-500/90 text-slate-950 shadow-xs'
+                  }`}
+                >
+                  {mode === 'crosshair' ? (
+                    <Crosshair className="h-4 w-4 text-sky-600" />
+                  ) : (
+                    <Navigation className="h-4 w-4 text-slate-950" />
+                  )}
+                  <span>{mode === 'crosshair' ? 'Tâm' : 'GPS'}</span>
+                </button>
+
+                {(isUnified || !isStandaloneActive) && (
+                  <button
+                    type="button"
+                    onClick={() => setShowPipeSheet(true)}
+                    title="Chọn mặc định ống (đường kính, vật liệu, lớp phủ)"
+                    className="flex h-[42px] w-[42px] flex-col items-center justify-center gap-1 rounded-xl bg-white/85 px-0.5 text-[9px] font-bold leading-none text-slate-900 transition active:scale-95"
+                  >
+                    <span
+                      className="h-3.5 w-3.5 shrink-0 rounded-full ring-1.5 ring-slate-900/30"
+                      style={{
+                        backgroundColor:
+                          getPipeDiameterColor(pipeAttrs.diameter) ||
+                          (pipeAttrs.surface
+                            ? getSurfaceMeta(pipeAttrs.surface, customSurfaces).color
+                            : '#94A3B8'),
+                      }}
+                    />
+                    <span className="max-w-full truncate font-mono text-[8.5px] leading-tight">
+                      {pipeAttrs.diameter || pipeAttrs.material || 'Ống'}
+                    </span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProjectsSheetTab('points');
+                    setShowProjectsModal(true);
+                  }}
+                  title="Danh sách nút & ống"
+                  className={`relative flex h-[42px] w-[42px] flex-col items-center justify-center gap-0.5 rounded-xl text-[9px] font-bold leading-none transition active:scale-95 ${
+                    isStandaloneActive
+                      ? 'bg-violet-100/92 text-violet-950'
+                      : 'bg-sky-100/92 text-sky-950'
+                  }`}
+                >
+                  <List className={`h-4 w-4 ${isStandaloneActive ? 'text-violet-800' : 'text-sky-800'}`} />
+                  <span>{isUnified ? 'Nút' : 'Điểm'}</span>
+                  {activePoints.length > 0 && (
+                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-slate-900 px-1 font-mono text-[8px] font-bold text-white ring-1 ring-white">
+                      {activePoints.length > 99 ? '99+' : activePoints.length}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPhotoTargetPoint(
+                      activePoints.length > 0 ? activePoints[activePoints.length - 1] : null
+                    );
+                    setShowPhotoModal(true);
+                  }}
+                  title="Chụp ảnh hiện trường gắn tọa độ VN-2000"
+                  className="flex h-[42px] w-[42px] flex-col items-center justify-center gap-0.5 rounded-xl bg-white/85 text-[9px] font-bold leading-none text-slate-900 transition active:scale-95"
+                >
+                  <Camera className="h-4 w-4 text-slate-700" />
+                  <span>Ảnh</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleToggleViewMode(true)}
+                  title="Chuyển sang chế độ xem bản đồ"
+                  className="flex h-[42px] w-[42px] flex-col items-center justify-center gap-0.5 rounded-xl bg-slate-800/95 text-[9px] font-bold leading-none text-white ring-1 ring-white/20 transition active:scale-95"
+                >
+                  <Hand className="h-4 w-4 text-sky-300" />
+                  <span>Xem</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Bottom-Right Corner Cluster (Right Thumb): Primary Plotting Square Tiles */}
+            <div className="pointer-events-auto flex items-end gap-1 rounded-2xl bg-slate-900/68 p-1 shadow-xl backdrop-blur-md ring-1 ring-white/20">
+              {mode === 'crosshair' ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowNodeSheet(true)}
+                    title="Chọn nhanh loại nút / van / phụ kiện"
+                    className="flex h-[42px] w-[42px] flex-col items-center justify-center gap-0.5 rounded-xl bg-slate-800/95 text-[9px] font-bold leading-none text-white ring-1 ring-white/15 transition active:scale-95"
+                  >
+                    <Wrench className={`h-4 w-4 ${isStandaloneActive ? 'text-violet-300' : 'text-sky-300'}`} />
+                    <span>Loại</span>
+                  </button>
+                  {isUnified && (
+                    <button
+                      type="button"
+                      onClick={handleToggleConnectPipeMode}
+                      title="Vẽ ống nối giữa các nút"
+                      className="flex h-[42px] w-[42px] flex-col items-center justify-center gap-0.5 rounded-xl bg-teal-600/95 text-[9px] font-bold leading-none text-white ring-1 ring-white/20 transition active:scale-95"
+                    >
+                      <Link2 className="h-4 w-4" />
+                      <span>Vẽ ống</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleDropManualVertex}
+                    title={`Chấm nút (${nextPointName(activeProject, 'normal')}) tại tâm ngắm`}
+                    className={`flex h-[48px] w-[52px] flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] font-extrabold leading-none text-white shadow-md ring-1 ring-white/30 transition active:scale-95 ${
+                      isStandaloneActive ? 'bg-violet-600' : 'bg-sky-600'
+                    }`}
+                  >
+                    {isStandaloneActive ? (
+                      <MapPin className="h-4.5 w-4.5" />
+                    ) : (
+                      <Plus className="h-5 w-5 stroke-[2.6]" />
+                    )}
+                    <span className="max-w-[46px] truncate font-mono">
+                      {nextPointName(activeProject, 'normal')}
+                    </span>
+                  </button>
+                </>
+              ) : !isUnified && isStandaloneActive ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowNodeSheet(true)}
+                    title="Chọn loại nút"
+                    className="flex h-[42px] w-[42px] flex-col items-center justify-center gap-0.5 rounded-xl bg-slate-800/95 text-[9px] font-bold leading-none text-white ring-1 ring-white/15 transition active:scale-95"
+                  >
+                    <Wrench className="h-4 w-4 text-violet-300" />
+                    <span>Loại</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDropGpsStandalone}
+                    title="Chấm điểm rời tại GPS"
+                    className="flex h-[48px] w-[52px] flex-col items-center justify-center gap-0.5 rounded-xl bg-violet-600 text-[9.5px] font-extrabold leading-none text-white shadow-md ring-1 ring-white/30 transition active:scale-95"
+                  >
+                    <MapPin className="h-4.5 w-4.5" />
+                    <span>GPS</span>
+                  </button>
+                </>
+              ) : recordingState === 'idle' ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => startAutoRecording(true)}
+                    title="Mô phỏng ghi GPS"
+                    className="flex h-[42px] w-[42px] flex-col items-center justify-center gap-0.5 rounded-xl bg-white/88 text-[9px] font-bold leading-none text-slate-900 transition active:scale-95"
+                  >
+                    <Route className="h-4 w-4 text-sky-700" />
+                    <span>Thử</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => startAutoRecording(false)}
+                    title="Bắt đầu ghi GPS tự động"
+                    className="flex h-[42px] w-[44px] flex-col items-center justify-center gap-0.5 rounded-xl bg-teal-600 text-[9px] font-bold leading-none text-white ring-1 ring-white/20 transition active:scale-95"
+                  >
+                    <Play className="h-4 w-4 fill-current" />
+                    <span>Ghi</span>
+                  </button>
+                  {isUnified && (
+                    <button
+                      type="button"
+                      onClick={handleDropGpsStandalone}
+                      title="Chấm 1 nút ngay tại vị trí GPS"
+                      className="flex h-[48px] w-[52px] flex-col items-center justify-center gap-0.5 rounded-xl bg-sky-600 text-[9.5px] font-extrabold leading-none text-white shadow-md ring-1 ring-white/30 transition active:scale-95"
+                    >
+                      <MapPin className="h-4.5 w-4.5" />
+                      <span>GPS</span>
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={togglePauseRecording}
+                    title={recordingState === 'recording' ? 'Tạm dừng ghi' : 'Tiếp tục ghi'}
+                    className="flex h-[44px] w-[44px] flex-col items-center justify-center gap-0.5 rounded-xl bg-amber-500 text-[9px] font-bold leading-none text-slate-950 transition active:scale-95"
+                  >
+                    {recordingState === 'recording' ? (
+                      <Pause className="h-4 w-4 fill-current" />
+                    ) : (
+                      <Play className="h-4 w-4 fill-current" />
+                    )}
+                    <span>{recordingState === 'recording' ? 'Dừng' : 'Tiếp'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowNodeSheet(true)}
+                    title="Chèn nút đặc biệt"
+                    className="flex h-[44px] w-[44px] flex-col items-center justify-center gap-0.5 rounded-xl bg-slate-800 text-[9px] font-bold leading-none text-white ring-1 ring-white/15 transition active:scale-95"
+                  >
+                    <Wrench className="h-4 w-4 text-sky-300" />
+                    <span>Nút</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={finishAutoRecording}
+                    title="Kết thúc ghi GPS"
+                    className="flex h-[46px] w-[48px] flex-col items-center justify-center gap-0.5 rounded-xl bg-rose-600 text-[9.5px] font-extrabold leading-none text-white ring-1 ring-white/25 transition active:scale-95"
+                  >
+                    <Square className="h-3.5 w-3.5 fill-current" />
+                    <span>Xong</span>
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
         ) : (
-        <div
-          className={`pointer-events-auto mx-auto rounded-2xl bg-white/48 text-slate-900 shadow-2xl backdrop-blur-md ring-1 ring-white/45 ${
-            isMobileLandscape ? 'max-w-[540px] p-1.5' : 'max-w-md p-2'
-          }`}
-        >
+        <div className="pointer-events-auto mx-auto max-w-md rounded-2xl bg-white/48 p-2 text-slate-900 shadow-2xl backdrop-blur-md ring-1 ring-white/45">
           {!isUnified && activeBranch && (
             <div className="mb-1.5 flex items-center justify-between gap-2 rounded-xl bg-slate-900/86 px-2.5 py-1.5 text-white shadow-sm ring-1 ring-white/15">
               <div className="min-w-0 truncate text-[11px] font-semibold">
