@@ -111,6 +111,7 @@ interface SurveyMapProps {
     label: string;
     layerName?: string;
   }) => void;
+  onFallbackToFree?: (reason: string) => void;
 }
 
 function escapeHtml(raw: string): string {
@@ -238,6 +239,7 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
   unifiedGraph = false,
   onSelectPipeLink,
   onSelectReferencePoint,
+  onFallbackToFree,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -258,6 +260,8 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
 
   const onCenterChangeRef = useRef(onCenterChange);
   onCenterChangeRef.current = onCenterChange;
+  const onFallbackToFreeRef = useRef(onFallbackToFree);
+  onFallbackToFreeRef.current = onFallbackToFree;
 
   const onBoundsChangeRef = useRef(onBoundsChange);
   onBoundsChangeRef.current = onBoundsChange;
@@ -413,7 +417,10 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
     if (effectiveBasemap === 'mapbox_hybrid' || effectiveBasemap === 'mapbox_satellite') {
       const styleId =
         effectiveBasemap === 'mapbox_hybrid' ? 'satellite-streets-v12' : 'satellite-v9';
-      L.tileLayer(
+      let staticTileErrors = 0;
+      let hasLoadedStaticTile = false;
+      let fallbackTriggered = false;
+      const mbLayer = L.tileLayer(
         `https://api.mapbox.com/styles/v1/mapbox/${styleId}/tiles/512/{z}/{x}/{y}?access_token=${mapboxToken}`,
         {
           tileSize: 512,
@@ -423,7 +430,20 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
           crossOrigin: 'anonymous',
           attribution: '&copy; Mapbox &copy; OpenStreetMap',
         }
-      ).addTo(group);
+      );
+      mbLayer.on('tileload', () => {
+        hasLoadedStaticTile = true;
+        staticTileErrors = 0;
+      });
+      mbLayer.on('tileerror', () => {
+        if (hasLoadedStaticTile || fallbackTriggered) return;
+        staticTileErrors += 1;
+        if (staticTileErrors >= 4) {
+          fallbackTriggered = true;
+          onFallbackToFreeRef.current?.('Không tải được ảnh vệ tinh Mapbox (kiểm tra khóa hoặc giới hạn domain).');
+        }
+      });
+      mbLayer.addTo(group);
     } else if (effectiveBasemap === 'street') {
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 20,

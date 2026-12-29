@@ -83,7 +83,7 @@ interface MapboxSurveyMapProps {
   fitTrigger: number;
   recenterTrigger: { lat: number; lon: number; zoom?: number; seq: number } | null;
   onMapLoadInitialized?: () => void;
-  onFallbackToFree?: (reason: string) => void;
+  onFallbackToFree?: (reason: string, isAuthError?: boolean) => void;
   rulerActive?: boolean;
   rulerPoints?: { lat: number; lon: number }[];
   stakeoutTarget?: SurveyPoint | null;
@@ -1599,10 +1599,10 @@ export const MapboxSurveyMap: React.FC<MapboxSurveyMapProps> = ({
 
     let tileErrorCount = 0;
     let hasTriggeredFallback = false;
-    const triggerFallback = (reason: string) => {
+    const triggerFallback = (reason: string, isAuthError = false) => {
       if (hasTriggeredFallback) return;
       hasTriggeredFallback = true;
-      onFallbackToFreeRef.current?.(reason);
+      onFallbackToFreeRef.current?.(reason, isAuthError);
     };
 
     const emitBounds = () => {
@@ -1708,14 +1708,14 @@ export const MapboxSurveyMap: React.FC<MapboxSurveyMapProps> = ({
       if (msg.includes('abort')) return;
 
       if (status === 401 || status === 403) {
-        triggerFallback('Token Mapbox không hợp lệ hoặc bị giới hạn domain.');
+        triggerFallback('Token Mapbox không hợp lệ hoặc bị giới hạn domain.', true);
         return;
       }
 
       if (status === 404 || status === 429 || msg.includes('failed to fetch') || msg.includes('network')) {
         tileErrorCount += 1;
         if (tileErrorCount >= 4) {
-          triggerFallback('Không tải được ảnh vệ tinh Mapbox.');
+          triggerFallback('Mapbox GL JS không tải được lớp ảnh v4.', false);
         }
       }
     });

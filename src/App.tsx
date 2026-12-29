@@ -712,10 +712,23 @@ export default function App() {
   }, [basemap, notify, quotaConfig]);
 
   const handleMapboxFallback = useCallback(
+    (reason: string, isAuthError = false) => {
+      setMapboxForceDisabled(true);
+      if (!isAuthError && isMapboxBasemap(basemap) && isMapboxConfigured()) {
+        notify('Đang hiển thị Mapbox ở chế độ ảnh vệ tinh 2D tương thích.');
+        return;
+      }
+      setBasemap('hybrid_carto');
+      notify(`${reason} Đang dùng nền Esri miễn phí.`, 'warn');
+    },
+    [basemap, notify]
+  );
+
+  const handleMapboxStaticFallback = useCallback(
     (reason: string) => {
       setMapboxForceDisabled(true);
       setBasemap('hybrid_carto');
-      notify(`${reason} Đang dùng Esri + Carto.`, 'warn');
+      notify(`${reason} Đang dùng nền Esri miễn phí.`, 'warn');
     },
     [notify]
   );
@@ -731,7 +744,7 @@ export default function App() {
         if (currentStatus.level === 'limit' && quotaConfig.autoFallbackOnLimit) {
           setBasemap('hybrid_carto');
           setDismissedQuotaBanner(false);
-          notify('Mapbox đã đạt 100% hạn mức tháng. Đã giữ nền Esri + Carto.', 'warn');
+          notify('Mapbox đã đạt 100% hạn mức tháng. Đã giữ nền Esri miễn phí.', 'warn');
           return;
         }
         setMapboxForceDisabled(false);
@@ -765,7 +778,10 @@ export default function App() {
       setMapboxForceDisabled(false);
       setDismissedQuotaBanner(false);
       if (clean) {
-        notify('Đã lưu khóa Mapbox trên thiết bị — sẵn sàng dùng nền Mapbox GL JS');
+        if (!isMapboxBasemap(basemap)) {
+          setBasemap('mapbox_hybrid');
+        }
+        notify('Đã lưu khóa Mapbox — đang tải nền Mapbox Hỗn hợp');
       } else {
         if (isMapboxBasemap(basemap) && !isMapboxConfigured()) {
           setBasemap('hybrid_carto');
@@ -5061,6 +5077,7 @@ export default function App() {
                 }
               : null
           }
+          onFallbackToFree={handleMapboxStaticFallback}
         />
       )}
 
