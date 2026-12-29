@@ -4876,22 +4876,60 @@ export default function App() {
     });
   }, [notify, toggleLandscapeMode]);
 
+  const [kbdPrefix, setKbdPrefix] = useState<'M' | 'O' | null>(null);
+  const kbdPrefixRef = useRef<'M' | 'O' | null>(null);
+  const kbdPrefixTimerRef = useRef<number | null>(null);
+
+  const clearKbdPrefix = useCallback(() => {
+    if (kbdPrefixTimerRef.current !== null) {
+      window.clearTimeout(kbdPrefixTimerRef.current);
+      kbdPrefixTimerRef.current = null;
+    }
+    kbdPrefixRef.current = null;
+    setKbdPrefix(null);
+  }, []);
+
+  const armKbdPrefix = useCallback((prefix: 'M' | 'O') => {
+    if (kbdPrefixTimerRef.current !== null) {
+      window.clearTimeout(kbdPrefixTimerRef.current);
+    }
+    kbdPrefixRef.current = prefix;
+    setKbdPrefix(prefix);
+    kbdPrefixTimerRef.current = window.setTimeout(() => {
+      kbdPrefixTimerRef.current = null;
+      kbdPrefixRef.current = null;
+      setKbdPrefix(null);
+    }, 1500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (kbdPrefixTimerRef.current !== null) {
+        window.clearTimeout(kbdPrefixTimerRef.current);
+      }
+    };
+  }, []);
+
   const dropManualVertexRef = useRef(handleDropManualVertex);
   dropManualVertexRef.current = handleDropManualVertex;
+  const addPipeBendRef = useRef(handleAddPipeBend);
+  addPipeBendRef.current = handleAddPipeBend;
+  const toggleConnectPipeRef = useRef(handleToggleConnectPipeMode);
+  toggleConnectPipeRef.current = handleToggleConnectPipeMode;
+  const toggleCopyPipeStyleRef = useRef(handleToggleCopyPipeStyleMode);
+  toggleCopyPipeStyleRef.current = handleToggleCopyPipeStyleMode;
+  const toggleRulerRef = useRef(handleToggleRulerMode);
+  toggleRulerRef.current = handleToggleRulerMode;
+  const openPrintViewportRef = useRef(handleOpenPrintViewport);
+  openPrintViewportRef.current = handleOpenPrintViewport;
+  const toggleInsertModeRef = useRef(handleToggleInsertMode);
+  toggleInsertModeRef.current = handleToggleInsertMode;
 
-  const canUseSpaceToPlotNode =
+  const canUseMapShortcuts =
     (authReady || offlineBypassAuth) &&
     !needsGoogleAuth &&
     hydrated &&
     Boolean(activeProject) &&
-    mode === 'crosshair' &&
-    !isViewMode &&
-    !repositioningPoint &&
-    !editingBendsLinkId &&
-    !rulerActive &&
-    !insertModeActive &&
-    !connectPipeActive &&
-    !copyPipeStyleActive &&
     !pendingNewPoint &&
     !showNodeSheet &&
     !showPipeSheet &&
@@ -4908,11 +4946,43 @@ export default function App() {
     !quickDxfDoc &&
     !editingDxfLayersId;
 
-  // Desktop keyboard shortcut: Space bar triggers "Chấm nút" (opens CreatePointModal as usual)
+  const canUseSpaceToPlotNode =
+    canUseMapShortcuts &&
+    mode === 'crosshair' &&
+    !isViewMode &&
+    !repositioningPoint &&
+    !editingBendsLinkId &&
+    !rulerActive &&
+    !insertModeActive &&
+    !connectPipeActive &&
+    !copyPipeStyleActive;
+
+  const shortcutContextRef = useRef({
+    canUseSpaceToPlotNode,
+    connectPipeActive,
+    copyPipeStyleActive,
+    rulerActive,
+    insertModeActive,
+    repositioningPoint: Boolean(repositioningPoint),
+  });
+  shortcutContextRef.current = {
+    canUseSpaceToPlotNode,
+    connectPipeActive,
+    copyPipeStyleActive,
+    rulerActive,
+    insertModeActive,
+    repositioningPoint: Boolean(repositioningPoint),
+  };
+
+  // AutoCAD-style desktop keyboard shortcuts:
+  // Space (outside pipe mode) = Chấm nút | Space (inside pipe mode) = Vẽ điểm uốn
+  // L = Vẽ ống | F = Tìm kiếm | MA = Sao chép thuộc tính | ME = Thước đo | P = In | OP = Cài đặt | Esc = Thoát chế độ
   useEffect(() => {
-    if (!canUseSpaceToPlotNode) return;
-    const onSpaceKeyDown = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' && e.key !== ' ') return;
+    if (!canUseMapShortcuts) {
+      clearKbdPrefix();
+      return;
+    }
+    const onShortcutKeyDown = (e: KeyboardEvent) => {
       if (e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
@@ -4925,16 +4995,133 @@ export default function App() {
       ) {
         return;
       }
-      e.preventDefault();
-      e.stopPropagation();
-      if (tag === 'BUTTON') {
-        target?.blur();
+
+      const code = e.code;
+      const ctx = shortcutContextRef.current;
+
+      // Escape: cancel pending 2-key prefix or exit active map drawing/measure tool
+      if (code === 'Escape' || e.key === 'Escape') {
+        if (kbdPrefixRef.current) {
+          e.preventDefault();
+          clearKbdPrefix();
+          return;
+        }
+        if (ctx.connectPipeActive) {
+          e.preventDefault();
+          toggleConnectPipeRef.current();
+          return;
+        }
+        if (ctx.copyPipeStyleActive) {
+          e.preventDefault();
+          toggleCopyPipeStyleRef.current();
+          return;
+        }
+        if (ctx.rulerActive) {
+          e.preventDefault();
+          toggleRulerRef.current();
+          return;
+        }
+        if (ctx.insertModeActive) {
+          e.preventDefault();
+          toggleInsertModeRef.current();
+          return;
+        }
+        if (ctx.repositioningPoint) {
+          e.preventDefault();
+          setRepositioningPoint(null);
+          return;
+        }
+        return;
       }
-      dropManualVertexRef.current();
+
+      // Space bar: in pipe-drawing mode -> add bend vertex; outside -> plot node (opens CreatePointModal)
+      if (code === 'Space' || e.key === ' ') {
+        clearKbdPrefix();
+        if (ctx.connectPipeActive) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (tag === 'BUTTON') target?.blur();
+          addPipeBendRef.current();
+          return;
+        }
+        if (ctx.canUseSpaceToPlotNode) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (tag === 'BUTTON') target?.blur();
+          dropManualVertexRef.current();
+          return;
+        }
+        return;
+      }
+
+      // Complete 2-key AutoCAD chords first (MA, ME, OP)
+      const activePrefix = kbdPrefixRef.current;
+      if (activePrefix === 'M') {
+        if (code === 'KeyA') {
+          e.preventDefault();
+          e.stopPropagation();
+          clearKbdPrefix();
+          toggleCopyPipeStyleRef.current();
+          return;
+        }
+        if (code === 'KeyE') {
+          e.preventDefault();
+          e.stopPropagation();
+          clearKbdPrefix();
+          toggleRulerRef.current();
+          return;
+        }
+        clearKbdPrefix();
+      } else if (activePrefix === 'O') {
+        if (code === 'KeyP') {
+          e.preventDefault();
+          e.stopPropagation();
+          clearKbdPrefix();
+          setShowSettingsModal(true);
+          return;
+        }
+        clearKbdPrefix();
+      }
+
+      // Start 2-key prefixes (M -> MA/ME, O -> OP)
+      if (code === 'KeyM') {
+        e.preventDefault();
+        armKbdPrefix('M');
+        return;
+      }
+      if (code === 'KeyO') {
+        e.preventDefault();
+        armKbdPrefix('O');
+        return;
+      }
+
+      // Immediate 1-key shortcuts: L (Vẽ ống), F (Tìm kiếm), P (In)
+      if (code === 'KeyL') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (tag === 'BUTTON') target?.blur();
+        toggleConnectPipeRef.current();
+        return;
+      }
+      if (code === 'KeyF') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (tag === 'BUTTON') target?.blur();
+        setShowSearchPanel(true);
+        return;
+      }
+      if (code === 'KeyP') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (tag === 'BUTTON') target?.blur();
+        openPrintViewportRef.current();
+        return;
+      }
     };
-    window.addEventListener('keydown', onSpaceKeyDown, { capture: true });
-    return () => window.removeEventListener('keydown', onSpaceKeyDown, { capture: true });
-  }, [canUseSpaceToPlotNode]);
+
+    window.addEventListener('keydown', onShortcutKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', onShortcutKeyDown, { capture: true });
+  }, [armKbdPrefix, canUseMapShortcuts, clearKbdPrefix]);
 
   if (!authReady && !offlineBypassAuth) {
     return (
@@ -5310,6 +5497,29 @@ export default function App() {
           />
         )}
 
+        {/* AutoCAD 2-Key Command Chord HUD (M -> MA/ME, O -> OP) */}
+        {kbdPrefix && (
+          <div className="pointer-events-none mx-auto mt-1.5 flex max-w-md justify-center">
+            <div className="inline-flex items-center gap-2 rounded-xl bg-slate-900/95 px-3 py-1.5 font-mono text-[11px] font-bold text-white shadow-xl backdrop-blur-md ring-1 ring-sky-400/60">
+              <span className="rounded bg-sky-500/25 px-1.5 py-0.5 text-sky-300 ring-1 ring-sky-400/50">
+                {kbdPrefix}_
+              </span>
+              <span className="font-sans text-[11px] font-medium text-slate-200">
+                {kbdPrefix === 'M' ? (
+                  <>
+                    <strong className="font-mono text-amber-300">MA</strong> Sao chép thuộc tính ·{' '}
+                    <strong className="font-mono text-amber-300">ME</strong> Thước đo
+                  </>
+                ) : (
+                  <>
+                    <strong className="font-mono text-amber-300">OP</strong> Mở Cài đặt
+                  </>
+                )}
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* Compact Toast */}
         {toast && (
           <div className="pointer-events-auto mx-auto mt-1.5 flex max-w-md justify-center">
@@ -5339,7 +5549,7 @@ export default function App() {
         <button
           type="button"
           onClick={() => setShowSearchPanel((v) => !v)}
-          title="Tìm kiếm đối tượng (cọc, van, ghi chú)"
+          title="Tìm kiếm nút hoặc dán tọa độ VN2000/WGS84 (Phím tắt: F)"
           aria-label="Tìm kiếm đối tượng"
           className={`flex h-10 w-10 items-center justify-center rounded-xl transition active:scale-95 ${
             showSearchPanel ? MAP_TOOL_BTN_ACTIVE : MAP_TOOL_BTN_IDLE
@@ -5389,7 +5599,7 @@ export default function App() {
         <button
           type="button"
           onClick={handleToggleConnectPipeMode}
-          title="Vẽ ống nối giữa 2 nút bất kỳ"
+          title="Vẽ ống nối giữa 2 nút bất kỳ (Phím tắt: L · Space để vẽ điểm uốn)"
           aria-label="Vẽ ống nối giữa 2 nút"
           className={`flex h-10 w-10 items-center justify-center rounded-xl transition active:scale-95 ${
             connectPipeActive
@@ -5403,7 +5613,7 @@ export default function App() {
         <button
           type="button"
           onClick={handleToggleCopyPipeStyleMode}
-          title="Sao chép thuộc tính ống (đường kính, vật liệu, lớp phủ...)"
+          title="Sao chép thuộc tính ống (Phím tắt: MA)"
           aria-label="Sao chép thuộc tính ống"
           className={`flex h-10 w-10 items-center justify-center rounded-xl transition active:scale-95 ${
             copyPipeStyleActive
@@ -5417,7 +5627,7 @@ export default function App() {
         <button
           type="button"
           onClick={handleToggleRulerMode}
-          title="Thước đo khoảng cách & diện tích trên bản đồ"
+          title="Thước đo khoảng cách & diện tích trên bản đồ (Phím tắt: ME)"
           aria-label="Thước đo trên bản đồ"
           className={`flex h-10 w-10 items-center justify-center rounded-xl transition active:scale-95 ${
             rulerActive
@@ -6652,10 +6862,14 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleAddPipeBend}
+                    title="Thêm điểm uốn tại tâm ngắm (Phím tắt: Space)"
                     className="flex h-10 flex-1 items-center justify-center gap-1 rounded-xl bg-teal-600 px-2.5 text-xs font-bold text-white shadow-sm active:scale-[0.98] whitespace-nowrap"
                   >
                     <Plus className="h-4 w-4" />
                     Điểm uốn{connectWaypoints.length > 0 ? ` (${connectWaypoints.length})` : ''}
+                    <span className="hidden rounded bg-white/20 px-1 py-0.5 font-mono text-[9.5px] font-semibold text-teal-50 sm:inline">
+                      Space
+                    </span>
                   </button>
                   <button
                     type="button"

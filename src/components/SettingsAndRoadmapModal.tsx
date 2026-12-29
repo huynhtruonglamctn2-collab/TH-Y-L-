@@ -50,6 +50,7 @@ import {
   CodeExportModal,
   formatVietnamDateTime,
 } from './CodeExportModal';
+import { UserGuideTab } from './UserGuideTab';
 import { loadAskSaveLocation, saveAskSaveLocation } from '../utils/fileSave';
 import {
   MapQuotaConfig,
@@ -213,7 +214,7 @@ export const SettingsAndRoadmapModal: React.FC<SettingsAndRoadmapModalProps> = (
   onClose,
   onNotify,
 }) => {
-  const [tab, setTab] = useState<'basic' | 'map' | 'gis' | 'roadmap'>('basic');
+  const [tab, setTab] = useState<'basic' | 'map' | 'gis' | 'guide' | 'roadmap'>('basic');
   const [jumpOnSelect, setJumpOnSelect] = useState(true);
   const [copied, setCopied] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -521,11 +522,11 @@ export const SettingsAndRoadmapModal: React.FC<SettingsAndRoadmapModalProps> = (
           </button>
         </div>
 
-        <div className="grid grid-cols-4 gap-1 border-b border-slate-100 bg-slate-50 px-2.5 py-1.5">
+        <div className="grid grid-cols-5 gap-1 border-b border-slate-100 bg-slate-50 px-2 py-1.5">
           <button
             type="button"
             onClick={() => setTab('basic')}
-            className={`h-8 rounded-lg px-1 text-[11px] font-semibold whitespace-nowrap transition ${
+            className={`h-8 rounded-lg px-1 text-[10.5px] font-semibold whitespace-nowrap transition ${
               tab === 'basic' ? 'bg-slate-900 text-white' : 'text-slate-600'
             }`}
           >
@@ -534,7 +535,7 @@ export const SettingsAndRoadmapModal: React.FC<SettingsAndRoadmapModalProps> = (
           <button
             type="button"
             onClick={() => setTab('map')}
-            className={`h-8 rounded-lg px-1 text-[11px] font-semibold whitespace-nowrap transition ${
+            className={`h-8 rounded-lg px-1 text-[10.5px] font-semibold whitespace-nowrap transition ${
               tab === 'map' ? 'bg-slate-900 text-white' : 'text-slate-600'
             }`}
           >
@@ -543,7 +544,7 @@ export const SettingsAndRoadmapModal: React.FC<SettingsAndRoadmapModalProps> = (
           <button
             type="button"
             onClick={() => setTab('gis')}
-            className={`h-8 rounded-lg px-1 text-[11px] font-semibold whitespace-nowrap transition ${
+            className={`h-8 rounded-lg px-1 text-[10.5px] font-semibold whitespace-nowrap transition ${
               tab === 'gis' ? 'bg-slate-900 text-white' : 'text-slate-600'
             }`}
           >
@@ -551,8 +552,17 @@ export const SettingsAndRoadmapModal: React.FC<SettingsAndRoadmapModalProps> = (
           </button>
           <button
             type="button"
+            onClick={() => setTab('guide')}
+            className={`h-8 rounded-lg px-1 text-[10.5px] font-semibold whitespace-nowrap transition ${
+              tab === 'guide' ? 'bg-slate-900 text-white' : 'text-slate-600'
+            }`}
+          >
+            Hướng dẫn
+          </button>
+          <button
+            type="button"
             onClick={() => setTab('roadmap')}
-            className={`h-8 rounded-lg px-1 text-[11px] font-semibold whitespace-nowrap transition ${
+            className={`h-8 rounded-lg px-1 text-[10.5px] font-semibold whitespace-nowrap transition ${
               tab === 'roadmap' ? 'bg-slate-900 text-white' : 'text-slate-600'
             }`}
           >
@@ -1944,6 +1954,8 @@ export const SettingsAndRoadmapModal: React.FC<SettingsAndRoadmapModalProps> = (
               </div>
             </div>
           )}
+
+          {tab === 'guide' && <UserGuideTab />}
 
           {tab === 'roadmap' && (
             <div className="space-y-3 text-[11.5px] leading-relaxed text-slate-700">
