@@ -62,6 +62,18 @@ const KEYBOARD_SHORTCUTS: ShortcutRow[] = [
     detail: 'Mở nhanh hộp thoại Cài đặt (phiên bản, bản đồ, VN-2000, hướng dẫn).',
   },
   {
+    keys: ['Ctrl', 'Z'],
+    context: 'Hoặc phím U',
+    action: 'Hoàn tác / Lùi 1 bước (Undo)',
+    detail: 'Lùi lại 1 bước chỉnh sửa nút/ống; khi đang vẽ ống sẽ lùi lại 1 điểm uốn (hỗ trợ cả Backspace); khi đang đo thước sẽ lùi 1 mốc đo.',
+  },
+  {
+    keys: ['Ctrl', 'Y'],
+    context: 'Hoặc Ctrl+Shift+Z',
+    action: 'Làm lại 1 bước (Redo)',
+    detail: 'Khôi phục bước vừa hoàn tác hoặc điểm uốn vừa lùi khi đang vẽ ống.',
+  },
+  {
     keys: ['Esc'],
     action: 'Thoát chế độ hiện tại',
     detail: 'Thoát nhanh chế độ vẽ ống, thước đo, sao chép thuộc tính, chèn nút hoặc hủy lệnh đang gõ.',

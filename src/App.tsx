@@ -412,6 +412,7 @@ export default function App() {
   const [connectPipeActive, setConnectPipeActive] = useState(false);
   const [connectFromPoint, setConnectFromPoint] = useState<SurveyPoint | null>(null);
   const [connectWaypoints, setConnectWaypoints] = useState<PipeBendVertex[]>([]);
+  const [connectRedoWaypoints, setConnectRedoWaypoints] = useState<PipeBendVertex[]>([]);
   const [lastCreatedLinkId, setLastCreatedLinkId] = useState<string | null>(null);
   const [copyPipeStyleActive, setCopyPipeStyleActive] = useState(false);
   const [copiedPipeStyle, setCopiedPipeStyle] = useState<{
@@ -1694,28 +1695,6 @@ export default function App() {
     applyHistorySnapshot(next, 'Đã làm lại');
   }, [applyHistorySnapshot, syncHistoryState]);
 
-  // Keyboard shortcuts: Ctrl/Cmd+Z (Undo), Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z (Redo)
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
-        return;
-      }
-      if (!(e.ctrlKey || e.metaKey)) return;
-      const key = e.key.toLowerCase();
-      if (key === 'z' && !e.shiftKey) {
-        e.preventDefault();
-        handleUndo();
-      } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
-        e.preventDefault();
-        handleRedo();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleUndo, handleRedo]);
-
   const handleChangeProvince = (provinceId: string, jumpTo: boolean) => {
     const prov = getProvinceById(provinceId);
     persistProjectUpdate((p) => {
@@ -2658,6 +2637,17 @@ export default function App() {
     [notify, recordingState]
   );
 
+  const connectWaypointsRef = useRef(connectWaypoints);
+  connectWaypointsRef.current = connectWaypoints;
+  const connectRedoWaypointsRef = useRef(connectRedoWaypoints);
+  connectRedoWaypointsRef.current = connectRedoWaypoints;
+  const rulerPointsRef = useRef(rulerPoints);
+  rulerPointsRef.current = rulerPoints;
+
+  useEffect(() => {
+    setConnectRedoWaypoints([]);
+  }, [connectPipeActive, connectFromPoint]);
+
   const handleAddPipeBend = useCallback(() => {
     if (!connectPipeActive || !connectFromPoint) {
       notify('Hãy chạm nút đầu trước khi thêm điểm uốn.', 'warn');
@@ -2675,6 +2665,7 @@ export default function App() {
       northing: vn.northing,
       easting: vn.easting,
     };
+    setConnectRedoWaypoints([]);
     setConnectWaypoints((prev) => {
       const next = [...prev, nextBend];
       notify(`Đã thêm điểm uốn #${next.length} — tiếp tục uốn hoặc chạm nút đích`);
@@ -2691,12 +2682,56 @@ export default function App() {
   ]);
 
   const handleUndoPipeBend = useCallback(() => {
-    setConnectWaypoints((prev) => prev.slice(0, -1));
-  }, []);
+    const current = connectWaypointsRef.current;
+    if (current.length === 0) return false;
+    const popped = current[current.length - 1];
+    const remaining = current.slice(0, -1);
+    setConnectWaypoints(remaining);
+    setConnectRedoWaypoints((prev) => [...prev, popped]);
+    notify(
+      remaining.length > 0
+        ? `Đã lùi 1 điểm uốn (còn ${remaining.length} điểm)`
+        : 'Đã lùi điểm uốn cuối'
+    );
+    return true;
+  }, [notify]);
+
+  const handleRedoPipeBend = useCallback(() => {
+    const redoStack = connectRedoWaypointsRef.current;
+    if (redoStack.length === 0) return false;
+    const restored = redoStack[redoStack.length - 1];
+    setConnectRedoWaypoints(redoStack.slice(0, -1));
+    const nextLen = connectWaypointsRef.current.length + 1;
+    setConnectWaypoints((prev) => [...prev, restored]);
+    notify(`Đã làm lại điểm uốn #${nextLen}`);
+    return true;
+  }, [notify]);
+
+  const handleSmartUndo = useCallback(() => {
+    if (connectPipeActive && connectWaypointsRef.current.length > 0) {
+      handleUndoPipeBend();
+      return;
+    }
+    if (rulerActive && rulerPointsRef.current.length > 0) {
+      setRulerPoints((prev) => prev.slice(0, -1));
+      notify('Đã lùi 1 mốc đo');
+      return;
+    }
+    handleUndo();
+  }, [connectPipeActive, handleUndo, handleUndoPipeBend, notify, rulerActive]);
+
+  const handleSmartRedo = useCallback(() => {
+    if (connectPipeActive && connectRedoWaypointsRef.current.length > 0) {
+      handleRedoPipeBend();
+      return;
+    }
+    handleRedo();
+  }, [connectPipeActive, handleRedo, handleRedoPipeBend]);
 
   const handleBreakPipeChain = useCallback(() => {
     setConnectFromPoint(null);
     setConnectWaypoints([]);
+    setConnectRedoWaypoints([]);
     notify('Đã ngắt chuỗi — chạm nút mới để bắt đầu đoạn ống khác');
   }, [notify]);
 
@@ -4914,6 +4949,12 @@ export default function App() {
   dropManualVertexRef.current = handleDropManualVertex;
   const addPipeBendRef = useRef(handleAddPipeBend);
   addPipeBendRef.current = handleAddPipeBend;
+  const undoPipeBendRef = useRef(handleUndoPipeBend);
+  undoPipeBendRef.current = handleUndoPipeBend;
+  const smartUndoRef = useRef(handleSmartUndo);
+  smartUndoRef.current = handleSmartUndo;
+  const smartRedoRef = useRef(handleSmartRedo);
+  smartRedoRef.current = handleSmartRedo;
   const toggleConnectPipeRef = useRef(handleToggleConnectPipeMode);
   toggleConnectPipeRef.current = handleToggleConnectPipeMode;
   const toggleCopyPipeStyleRef = useRef(handleToggleCopyPipeStyleMode);
@@ -4976,6 +5017,9 @@ export default function App() {
 
   // AutoCAD-style desktop keyboard shortcuts:
   // Space (outside pipe mode) = Chấm nút | Space (inside pipe mode) = Vẽ điểm uốn
+  // Ctrl/Cmd+Z or U = Undo (lùi 1 bước, hoặc lùi 1 điểm uốn khi đang vẽ ống)
+  // Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z = Redo (làm lại 1 bước / điểm uốn vừa lùi)
+  // Backspace (khi đang vẽ ống có điểm uốn) = Lùi 1 điểm uốn
   // L = Vẽ ống | F = Tìm kiếm | MA = Sao chép thuộc tính | ME = Thước đo | P = In | OP = Cài đặt | Esc = Thoát chế độ
   useEffect(() => {
     if (!canUseMapShortcuts) {
@@ -4983,7 +5027,7 @@ export default function App() {
       return;
     }
     const onShortcutKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.isComposing || e.altKey) return;
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
       if (
@@ -4998,6 +5042,27 @@ export default function App() {
 
       const code = e.code;
       const ctx = shortcutContextRef.current;
+
+      // Modifier-based Undo / Redo: Ctrl/Cmd+Z (Undo), Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z (Redo)
+      if (e.ctrlKey || e.metaKey) {
+        if (code === 'KeyZ' && !e.shiftKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          clearKbdPrefix();
+          smartUndoRef.current();
+          return;
+        }
+        if ((code === 'KeyY' && !e.shiftKey) || (code === 'KeyZ' && e.shiftKey)) {
+          e.preventDefault();
+          e.stopPropagation();
+          clearKbdPrefix();
+          smartRedoRef.current();
+          return;
+        }
+        return;
+      }
+
+      if (e.repeat) return;
 
       // Escape: cancel pending 2-key prefix or exit active map drawing/measure tool
       if (code === 'Escape' || e.key === 'Escape') {
@@ -5031,6 +5096,15 @@ export default function App() {
           setRepositioningPoint(null);
           return;
         }
+        return;
+      }
+
+      // Backspace while drawing pipe bends: step back 1 bend vertex
+      if (code === 'Backspace' && ctx.connectPipeActive && connectWaypointsRef.current.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        clearKbdPrefix();
+        undoPipeBendRef.current();
         return;
       }
 
@@ -5092,6 +5166,15 @@ export default function App() {
       if (code === 'KeyO') {
         e.preventDefault();
         armKbdPrefix('O');
+        return;
+      }
+
+      // AutoCAD single-key Undo: U (lùi 1 bước, hoặc lùi 1 điểm uốn khi đang vẽ ống)
+      if (code === 'KeyU') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (tag === 'BUTTON') target?.blur();
+        smartUndoRef.current();
         return;
       }
 
@@ -5219,10 +5302,17 @@ export default function App() {
           onSelectPipeLink={handleSelectPipeLink}
           onSelectReferencePoint={handleSelectReferencePoint}
           onLocateMe={handleLocateMe}
-          canUndo={historyState.canUndo}
-          canRedo={historyState.canRedo}
-          onUndo={handleUndo}
-          onRedo={handleRedo}
+          canUndo={
+            historyState.canUndo ||
+            (connectPipeActive && connectWaypoints.length > 0) ||
+            (rulerActive && rulerPoints.length > 0)
+          }
+          canRedo={
+            historyState.canRedo ||
+            (connectPipeActive && connectRedoWaypoints.length > 0)
+          }
+          onUndo={handleSmartUndo}
+          onRedo={handleSmartRedo}
           fitTrigger={fitTrigger}
           recenterTrigger={recenterTrigger}
           rulerActive={rulerActive}
@@ -5319,10 +5409,17 @@ export default function App() {
           onSelectPipeLink={handleSelectPipeLink}
           onSelectReferencePoint={handleSelectReferencePoint}
           onLocateMe={handleLocateMe}
-          canUndo={historyState.canUndo}
-          canRedo={historyState.canRedo}
-          onUndo={handleUndo}
-          onRedo={handleRedo}
+          canUndo={
+            historyState.canUndo ||
+            (connectPipeActive && connectWaypoints.length > 0) ||
+            (rulerActive && rulerPoints.length > 0)
+          }
+          canRedo={
+            historyState.canRedo ||
+            (connectPipeActive && connectRedoWaypoints.length > 0)
+          }
+          onUndo={handleSmartUndo}
+          onRedo={handleSmartRedo}
           fitTrigger={fitTrigger}
           recenterTrigger={recenterTrigger}
           rulerActive={rulerActive}
@@ -6852,7 +6949,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleUndoPipeBend}
-                      title="Xóa điểm uốn vừa chấm"
+                      title="Lùi lại 1 điểm uốn (Ctrl+Z / U / Backspace)"
                       className="flex h-10 shrink-0 items-center justify-center gap-1 rounded-xl bg-amber-50 px-2.5 text-[11.5px] font-semibold text-amber-800 ring-1 ring-amber-200 active:bg-amber-100 whitespace-nowrap"
                     >
                       <Undo2 className="h-3.5 w-3.5" />
