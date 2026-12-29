@@ -328,7 +328,7 @@ export const SurveyMap: React.FC<SurveyMapProps> = ({
           canvas.height = Math.round(h * dpr);
           const ctx = canvas.getContext('2d');
           if (ctx) {
-            ctx.fillStyle = '#0B1120';
+            ctx.fillStyle = '#FFFFFF';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
             // If locked snapshot overlay is visible, composite it; otherwise composite live Leaflet tiles

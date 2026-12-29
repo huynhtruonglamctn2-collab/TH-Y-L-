@@ -226,8 +226,9 @@ export async function composeViewportPrintCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) return canvas;
 
-  const isWhiteCad = options.backgroundMode === 'white_cad';
-  const showBasemapImage = !isWhiteCad && !capture.basemapHidden && Boolean(capture.basemapDataUrl);
+  const showBasemapImage =
+    options.backgroundMode !== 'white_cad' && !capture.basemapHidden && Boolean(capture.basemapDataUrl);
+  const isWhiteCad = !showBasemapImage;
 
   // Outer white paper sheet
   ctx.fillStyle = '#FFFFFF';
@@ -270,21 +271,27 @@ export async function composeViewportPrintCanvas(
       (project.branches || []).reduce((s, b) => s + Math.max(0, b.points.length - 1), 0) +
       (project.pipeLinks || []).length;
 
-  // Title Header strip
+  // Title Header strip (clean white paper background for crisp ink-saving printing)
   if (options.includeTitleBlock && headerH > 0) {
-    ctx.fillStyle = '#0F172A';
-    ctx.fillRect(frameX, frameY, frameW, headerH);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(frameX + 1, frameY + 1, frameW - 2, headerH - 1);
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(frameX, frameY + headerH);
+    ctx.lineTo(frameX + frameW, frameY + headerH);
+    ctx.stroke();
 
     const titleSize = Math.round(headerH * 0.34);
     const subSize = Math.round(headerH * 0.21);
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = '#0F172A';
     ctx.font = `700 ${titleSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     const titleText = `BẢN VẼ KHẢO SÁT: ${project.name.toUpperCase()}`;
     ctx.fillText(titleText, frameX + 22, frameY + headerH * 0.36, frameW * 0.68);
 
-    ctx.fillStyle = '#94A3B8';
+    ctx.fillStyle = '#475569';
     ctx.font = `500 ${subSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
     const subParts = [
       project.investor ? `CĐT: ${project.investor}` : null,
@@ -300,7 +307,7 @@ export async function composeViewportPrintCanvas(
       hour: '2-digit',
       minute: '2-digit',
     }).format(new Date());
-    ctx.fillStyle = '#38BDF8';
+    ctx.fillStyle = '#0369A1';
     ctx.font = `700 ${Math.round(headerH * 0.27)}px "JetBrains Mono", monospace`;
     ctx.textAlign = 'right';
     ctx.fillText(
@@ -308,7 +315,7 @@ export async function composeViewportPrintCanvas(
       frameX + frameW - 22,
       frameY + headerH * 0.36
     );
-    ctx.fillStyle = '#CBD5E1';
+    ctx.fillStyle = '#475569';
     ctx.font = `500 ${subSize}px "JetBrains Mono", monospace`;
     ctx.fillText(
       `ThủyLộ GIS · In lúc ${nowStr} · ${options.paperSize.toUpperCase()} ${options.orientation === 'landscape' ? 'Ngang' : 'Dọc'}`,
@@ -334,8 +341,8 @@ export async function composeViewportPrintCanvas(
     };
   };
 
-  // Fill map box backdrop
-  ctx.fillStyle = isWhiteCad ? '#FFFFFF' : capture.basemapHidden ? '#0B1120' : '#0F172A';
+  // Always keep empty sheet margins pure white (never fill empty margins with dark navy ink)
+  ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(mapBoxX, mapBoxY, mapBoxW, mapBoxH);
 
   // Clip everything inside the exact viewport map area
