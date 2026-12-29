@@ -1,29 +1,32 @@
-const APP_CACHE = 'thuylo-gis-shell-v5';
+const APP_CACHE = 'thuylo-gis-shell-v6';
 const TILE_CACHE = 'thuylo-gis-tiles-v1';
+const BASE_PATH = new URL('./', self.location.href).pathname;
+const withBase = (rel) => `${BASE_PATH}${rel}`;
+
 const APP_ASSETS = [
-  '/',
-  '/index.html',
-  '/manifest.json',
-  '/icon.svg',
-  '/pwa-192x192.png',
-  '/pwa-512x512.png',
-  '/pwa-maskable-512x512.png',
-  '/apple-touch-icon.png',
+  BASE_PATH,
+  withBase('index.html'),
+  withBase('manifest.json'),
+  withBase('icon.svg'),
+  withBase('pwa-192x192.png'),
+  withBase('pwa-512x512.png'),
+  withBase('pwa-maskable-512x512.png'),
+  withBase('apple-touch-icon.png'),
 ];
 
 const CREDENTIALED_PWA_PATHS = new Set([
-  '/manifest.json',
-  '/icon.svg',
-  '/pwa-192x192.png',
-  '/pwa-512x512.png',
-  '/pwa-maskable-512x512.png',
-  '/apple-touch-icon.png',
+  withBase('manifest.json'),
+  withBase('icon.svg'),
+  withBase('pwa-192x192.png'),
+  withBase('pwa-512x512.png'),
+  withBase('pwa-maskable-512x512.png'),
+  withBase('apple-touch-icon.png'),
 ]);
 
 function isValidResponseForPath(pathname, response) {
   if (!response || response.status !== 200) return false;
   const ct = (response.headers.get('content-type') || '').toLowerCase();
-  if (pathname === '/manifest.json') {
+  if (pathname.endsWith('/manifest.json')) {
     return ct.includes('json') && !ct.includes('text/html');
   }
   if (pathname.endsWith('.png')) {
@@ -181,14 +184,15 @@ self.addEventListener('fetch', (event) => {
           if (safeResp.status === 200 && ct.includes('text/html') && !response.redirected) {
             caches
               .open(APP_CACHE)
-              .then((cache) => cache.put('/index.html', safeResp.clone()))
+              .then((cache) => cache.put(withBase('index.html'), safeResp.clone()))
               .catch(() => {});
           }
           return safeResp;
         })
         .catch(async () => {
           const cache = await caches.open(APP_CACHE);
-          const fallback = (await cache.match('/index.html')) || (await cache.match('/'));
+          const fallback =
+            (await cache.match(withBase('index.html'))) || (await cache.match(BASE_PATH));
           return fallback ? cleanNavigationResponse(fallback) : Response.error();
         })
     );

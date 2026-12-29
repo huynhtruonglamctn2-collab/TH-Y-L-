@@ -182,7 +182,11 @@ export const PWAInstallFloatingButton: React.FC<PWAInstallFloatingButtonProps> =
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <img
-                      src="/pwa-192x192.png"
+                      src={
+                        import.meta.env.BASE_URL === '/'
+                          ? '/pwa-192x192.png'
+                          : `${import.meta.env.BASE_URL}pwa-192x192.png`
+                      }
                       alt="ThủyLộ GIS"
                       className="h-9 w-9 rounded-xl ring-1 ring-white/20"
                     />
@@ -242,7 +246,11 @@ export const PWAInstallFloatingButton: React.FC<PWAInstallFloatingButtonProps> =
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <img
-                      src="/pwa-192x192.png"
+                      src={
+                        import.meta.env.BASE_URL === '/'
+                          ? '/pwa-192x192.png'
+                          : `${import.meta.env.BASE_URL}pwa-192x192.png`
+                      }
                       alt="ThủyLộ GIS"
                       className="h-9 w-9 rounded-xl ring-1 ring-white/20"
                     />
@@ -317,7 +325,11 @@ export const PWAInstallFloatingButton: React.FC<PWAInstallFloatingButtonProps> =
             <div className="flex items-center justify-between gap-2.5 bg-slate-900 px-4 py-3.5 text-white">
               <div className="flex min-w-0 items-center gap-2.5">
                 <img
-                  src="/pwa-192x192.png"
+                  src={
+                    import.meta.env.BASE_URL === '/'
+                      ? '/pwa-192x192.png'
+                      : `${import.meta.env.BASE_URL}pwa-192x192.png`
+                  }
                   alt="ThủyLộ GIS"
                   className="h-10 w-10 shrink-0 rounded-xl bg-slate-800 ring-1 ring-white/20"
                 />

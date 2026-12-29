@@ -41,11 +41,20 @@ function computeSourceLastModifiedMs(rootDir: string): number {
 
 const ROOT_DIR = import.meta.dirname;
 
+function normalizeBasePath(raw: string | undefined): string {
+  const trimmed = (raw || '/').trim();
+  if (!trimmed || trimmed === '/') return '/';
+  const withLeading = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
+}
+
 export default defineConfig(() => {
+  const basePath = normalizeBasePath(process.env.VITE_BASE_PATH);
   const lastModifiedMs = computeSourceLastModifiedMs(ROOT_DIR);
   const lastModifiedIso = new Date(lastModifiedMs).toISOString();
 
   return {
+    base: basePath,
     define: {
       __APP_LAST_MODIFIED_ISO__: JSON.stringify(lastModifiedIso),
     },
@@ -86,6 +95,52 @@ export default defineConfig(() => {
                   JSON.stringify(info, null, 2),
                   'utf8'
                 );
+
+                // When building for a subpath (e.g. GitHub Pages /TH-Y-L-/),
+                // rewrite static PWA links, manifest paths, SPA 404 fallback, and .nojekyll.
+                if (basePath !== '/') {
+                  const distIndexPath = path.join(resolvedOutDir, 'index.html');
+                  if (fs.existsSync(distIndexPath)) {
+                    let html = fs.readFileSync(distIndexPath, 'utf8');
+                    html = html.replace(
+                      /<link\s+rel=["']manifest["']\s+href=["'][^"']*manifest\.json["']\s+crossorigin=["']use-credentials["']\s*\/?>/i,
+                      `<link rel="manifest" href="${basePath}manifest.json" />`
+                    );
+                    html = html.replace(
+                      /href=["']\/(manifest\.json|pwa-192x192\.png|pwa-512x512\.png|icon\.svg|apple-touch-icon\.png)["']/g,
+                      `href="${basePath}$1"`
+                    );
+                    fs.writeFileSync(distIndexPath, html, 'utf8');
+                    fs.writeFileSync(path.join(resolvedOutDir, '404.html'), html, 'utf8');
+                  }
+
+                  const distManifestPath = path.join(resolvedOutDir, 'manifest.json');
+                  if (fs.existsSync(distManifestPath)) {
+                    try {
+                      const manifest = JSON.parse(fs.readFileSync(distManifestPath, 'utf8')) as {
+                        id?: string;
+                        start_url?: string;
+                        scope?: string;
+                        icons?: Array<{ src: string; [k: string]: unknown }>;
+                        [k: string]: unknown;
+                      };
+                      manifest.id = basePath;
+                      manifest.start_url = basePath;
+                      manifest.scope = basePath;
+                      if (Array.isArray(manifest.icons)) {
+                        manifest.icons = manifest.icons.map((ic) => ({
+                          ...ic,
+                          src: ic.src.startsWith('/') ? `${basePath}${ic.src.slice(1)}` : ic.src,
+                        }));
+                      }
+                      fs.writeFileSync(distManifestPath, JSON.stringify(manifest, null, 2), 'utf8');
+                    } catch {
+                      // leave manifest unchanged if unreadable
+                    }
+                  }
+
+                  fs.writeFileSync(path.join(resolvedOutDir, '.nojekyll'), '', 'utf8');
+                }
               }
             },
           };

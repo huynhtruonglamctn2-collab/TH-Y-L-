@@ -89,7 +89,11 @@ export const GoogleAuthGate: React.FC<GoogleAuthGateProps> = ({
         <div className="flex items-center gap-3">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white p-1 shadow-sm ring-1 ring-white/25">
             <img
-              src="/assets/aistudio/image_0a82307f.png"
+              src={
+                import.meta.env.BASE_URL === '/'
+                  ? '/assets/aistudio/image_0a82307f.png'
+                  : `${import.meta.env.BASE_URL}assets/aistudio/image_0a82307f.png`
+              }
               alt="ThủyLộ GIS"
               className="h-full w-full object-contain"
             />

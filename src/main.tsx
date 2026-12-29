@@ -8,8 +8,10 @@ initPWAInstallListener();
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
+    const swUrl =
+      import.meta.env.BASE_URL === '/' ? '/sw.js' : `${import.meta.env.BASE_URL}sw.js`;
     navigator.serviceWorker
-      .register('/sw.js', { updateViaCache: 'none' })
+      .register(swUrl, { updateViaCache: 'none' })
       .catch(() => {
         // Service worker registration skipped if blocked in iframe/dev context
       });
