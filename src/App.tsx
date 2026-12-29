@@ -4965,6 +4965,8 @@ export default function App() {
   openPrintViewportRef.current = handleOpenPrintViewport;
   const toggleInsertModeRef = useRef(handleToggleInsertMode);
   toggleInsertModeRef.current = handleToggleInsertMode;
+  const toggleViewModeRef = useRef(handleToggleViewMode);
+  toggleViewModeRef.current = handleToggleViewMode;
 
   const canUseMapShortcuts =
     (authReady || offlineBypassAuth) &&
@@ -5000,6 +5002,7 @@ export default function App() {
 
   const shortcutContextRef = useRef({
     canUseSpaceToPlotNode,
+    isViewMode,
     connectPipeActive,
     copyPipeStyleActive,
     rulerActive,
@@ -5008,6 +5011,7 @@ export default function App() {
   });
   shortcutContextRef.current = {
     canUseSpaceToPlotNode,
+    isViewMode,
     connectPipeActive,
     copyPipeStyleActive,
     rulerActive,
@@ -5020,6 +5024,7 @@ export default function App() {
   // Ctrl/Cmd+Z or U = Undo (lùi 1 bước, hoặc lùi 1 điểm uốn khi đang vẽ ống)
   // Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z = Redo (làm lại 1 bước / điểm uốn vừa lùi)
   // Backspace (khi đang vẽ ống có điểm uốn) = Lùi 1 điểm uốn
+  // V = Chuyển chế độ Vẽ ↔ Xem
   // L = Vẽ ống | F = Tìm kiếm | MA = Sao chép thuộc tính | ME = Thước đo | P = In | OP = Cài đặt | Esc = Thoát chế độ
   useEffect(() => {
     if (!canUseMapShortcuts) {
@@ -5178,6 +5183,44 @@ export default function App() {
         return;
       }
 
+      // Toggle Draw <-> View mode: V
+      if (code === 'KeyV') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (tag === 'BUTTON') target?.blur();
+        const nextView = !ctx.isViewMode;
+        if (nextView) {
+          if (ctx.connectPipeActive) {
+            setConnectPipeActive(false);
+            setConnectFromPoint(null);
+            setConnectWaypoints([]);
+            setConnectRedoWaypoints([]);
+          }
+          if (ctx.copyPipeStyleActive) {
+            setCopyPipeStyleActive(false);
+            setCopiedPipeStyle(null);
+            setCopyPipeAppliedCount(0);
+          }
+          if (ctx.insertModeActive) {
+            setInsertModeActive(false);
+            setInsertSelection(null);
+            setInsertLinkId(null);
+          }
+          if (ctx.repositioningPoint) {
+            setRepositioningPoint(null);
+          }
+        }
+        toggleViewModeRef.current(nextView);
+        if (recordingState === 'idle') {
+          notify(
+            nextView
+              ? 'Đã chuyển sang chế độ Xem (nhấn V để quay lại Vẽ)'
+              : 'Đã chuyển sang chế độ Vẽ (nhấn V để sang Xem)'
+          );
+        }
+        return;
+      }
+
       // Immediate 1-key shortcuts: L (Vẽ ống), F (Tìm kiếm), P (In)
       if (code === 'KeyL') {
         e.preventDefault();
@@ -5204,7 +5247,7 @@ export default function App() {
 
     window.addEventListener('keydown', onShortcutKeyDown, { capture: true });
     return () => window.removeEventListener('keydown', onShortcutKeyDown, { capture: true });
-  }, [armKbdPrefix, canUseMapShortcuts, clearKbdPrefix]);
+  }, [armKbdPrefix, canUseMapShortcuts, clearKbdPrefix, notify, recordingState]);
 
   if (!authReady && !offlineBypassAuth) {
     return (

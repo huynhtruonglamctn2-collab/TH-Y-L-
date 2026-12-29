@@ -37,6 +37,11 @@ const KEYBOARD_SHORTCUTS: ShortcutRow[] = [
     detail: 'Chấm nhanh đỉnh uốn cong dọc thân ống tại vị trí tâm ngắm (sau khi chọn nút đầu).',
   },
   {
+    keys: ['V'],
+    action: 'Chuyển chế độ Vẽ ↔ Xem',
+    detail: 'Chuyển nhanh giữa chế độ Vẽ (chấm nút/vẽ ống) và chế độ Xem (kéo xem bản đồ, chạm nút xem nhanh ảnh & thông tin).',
+  },
+  {
     keys: ['F'],
     action: 'Mở hộp thoại Tìm kiếm',
     detail: 'Tìm nút/van trong dự án hoặc dán tọa độ VN-2000, N/E, WGS-84, link Google Maps.',
