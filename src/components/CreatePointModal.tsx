@@ -59,6 +59,7 @@ export const CreatePointModal: React.FC<CreatePointModalProps> = ({
   const [burialDepthInput, setBurialDepthInput] = useState('');
   const [offsetRef, setOffsetRef] = useState('');
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!pending) return;
@@ -87,21 +88,20 @@ export const CreatePointModal: React.FC<CreatePointModalProps> = ({
     }
   }, [nodeTypes, pending, selectedType]);
 
-  if (!pending) return null;
-
-  const isInsertMode = Boolean(pending.insertContext);
-  const initialType = pending.initialNodeType || 'normal';
-  const suggestedName =
-    isInsertMode &&
-    pending.insertContext?.suggestedInsertName &&
-    selectedType === initialType
+  const isInsertMode = Boolean(pending?.insertContext);
+  const initialType = pending?.initialNodeType || 'normal';
+  const suggestedName = pending
+    ? isInsertMode &&
+      pending.insertContext?.suggestedInsertName &&
+      selectedType === initialType
       ? pending.insertContext.suggestedInsertName
-      : getSuggestedName(selectedType);
+      : getSuggestedName(selectedType)
+    : '';
   const effectiveName = customName.trim() || suggestedName;
   const activeMeta = nodeTypes.find((n) => n.type === selectedType) || nodeTypes[0];
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitPoint = () => {
+    if (!pending) return;
     const rawDepth = burialDepthInput.replace(',', '.').trim();
     const parsedDepth = rawDepth ? Number(rawDepth) : undefined;
     const burialDepth =
@@ -118,8 +118,59 @@ export const CreatePointModal: React.FC<CreatePointModalProps> = ({
     });
   };
 
+  const submitPointRef = useRef(submitPoint);
+  submitPointRef.current = submitPoint;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  // Desktop shortcut: Space inside "Chấm nút mới" dialog immediately saves (unless typing in a text field)
+  useEffect(() => {
+    if (!pending) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+      const dialogs = document.querySelectorAll('[role="dialog"]');
+      if (dialogs.length > 0 && dialogs[dialogs.length - 1] !== dialogRef.current) {
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onCloseRef.current();
+        return;
+      }
+      if (e.code === 'Space' || e.key === ' ') {
+        const target = e.target as HTMLElement | null;
+        const tag = target?.tagName;
+        if (
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          target?.isContentEditable
+        ) {
+          return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        submitPointRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
+  }, [pending]);
+
+  if (!pending) return null;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    submitPoint();
+  };
+
   return (
     <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={isInsertMode ? 'Chèn nút mới' : 'Chấm nút mới'}
       className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 backdrop-blur-[1px] sm:items-center sm:p-4"
       onClick={onClose}
     >
@@ -358,6 +409,7 @@ export const CreatePointModal: React.FC<CreatePointModalProps> = ({
           </button>
           <button
             type="submit"
+            title="Lưu cọc (Enter hoặc Space)"
             className={`col-span-2 flex h-11 items-center justify-center gap-1.5 rounded-xl text-sm font-bold text-white shadow-sm transition active:scale-[0.98] ${
               isInsertMode
                 ? 'bg-emerald-600'
@@ -367,7 +419,10 @@ export const CreatePointModal: React.FC<CreatePointModalProps> = ({
             }`}
           >
             <Check className="h-4 w-4" />
-            {isInsertMode ? `Chèn (${effectiveName})` : `Lưu (${effectiveName})`}
+            <span>{isInsertMode ? `Chèn (${effectiveName})` : `Lưu (${effectiveName})`}</span>
+            <span className="hidden rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white/95 sm:inline">
+              Space
+            </span>
           </button>
         </div>
       </form>

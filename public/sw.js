@@ -1,4 +1,4 @@
-const APP_CACHE = 'thuylo-gis-shell-v8';
+const APP_CACHE = 'thuylo-gis-shell-v9';
 const TILE_CACHE = 'thuylo-gis-tiles-v1';
 const BASE_PATH = new URL('./', self.location.href).pathname;
 const withBase = (rel) => `${BASE_PATH}${rel}`;
@@ -145,7 +145,8 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/@') ||
     url.pathname.startsWith('/src/') ||
     url.pathname.startsWith('/node_modules/') ||
-    url.pathname.endsWith('/build-info.json')
+    url.pathname.endsWith('/build-info.json') ||
+    url.pathname.includes('/downloads/')
   ) {
     return;
   }

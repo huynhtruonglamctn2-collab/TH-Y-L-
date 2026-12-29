@@ -34,6 +34,9 @@ jobs:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
         run: npm run build
 
+      - name: Package latest standalone HTML & Web ZIP exports
+        run: npm run build:export
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:

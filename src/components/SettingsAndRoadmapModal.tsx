@@ -1328,8 +1328,8 @@ export const SettingsAndRoadmapModal: React.FC<SettingsAndRoadmapModalProps> = (
                     onClick={() => setShowCodeModal(true)}
                     className="mt-2.5 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 text-xs font-semibold text-white active:scale-[0.98]"
                   >
-                    <Lock className="h-3.5 w-3.5 text-sky-300" />
-                    Nhập mật khẩu &amp; tải mã nguồn
+                    <Download className="h-3.5 w-3.5 text-sky-300" />
+                    Tải mã nguồn mới nhất (.html / .zip)
                   </button>
                 </div>
               </div>

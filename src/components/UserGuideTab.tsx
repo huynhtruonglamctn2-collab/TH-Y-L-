@@ -22,8 +22,8 @@ const KEYBOARD_SHORTCUTS: ShortcutRow[] = [
   {
     keys: ['Space'],
     context: 'Ngoài vẽ ống',
-    action: 'Chấm nút / Vẽ nút',
-    detail: 'Đặt nút tại tâm ngắm và mở hộp thoại nhập thuộc tính nút như bình thường.',
+    action: 'Chấm nút & Lưu nhanh',
+    detail: 'Nhấn Space trên bản đồ để mở hộp thoại Chấm nút mới; nhấn Space thêm lần nữa trong hộp thoại để Lưu ngay (trừ khi đang gõ chữ trong ô nhập).',
   },
   {
     keys: ['L'],
