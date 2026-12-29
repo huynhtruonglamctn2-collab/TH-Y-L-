@@ -4797,6 +4797,65 @@ export default function App() {
   const needsGoogleAuth =
     !offlineBypassAuth && (!cloudUser || (!sessionEntered && !driveToken));
 
+  const dropManualVertexRef = useRef(handleDropManualVertex);
+  dropManualVertexRef.current = handleDropManualVertex;
+
+  const canUseSpaceToPlotNode =
+    (authReady || offlineBypassAuth) &&
+    !needsGoogleAuth &&
+    hydrated &&
+    Boolean(activeProject) &&
+    mode === 'crosshair' &&
+    !isViewMode &&
+    !repositioningPoint &&
+    !editingBendsLinkId &&
+    !rulerActive &&
+    !insertModeActive &&
+    !connectPipeActive &&
+    !copyPipeStyleActive &&
+    !pendingNewPoint &&
+    !showNodeSheet &&
+    !showPipeSheet &&
+    !editingPoint &&
+    !viewingPoint &&
+    !editingSegment &&
+    !showPhotoModal &&
+    !showRdpModal &&
+    !showSettingsModal &&
+    !showNodeTypesModal &&
+    !showProjectsModal &&
+    !showSearchPanel &&
+    !quickDxfDoc &&
+    !editingDxfLayersId;
+
+  // Desktop keyboard shortcut: Space bar triggers "Chấm nút" (opens CreatePointModal as usual)
+  useEffect(() => {
+    if (!canUseSpaceToPlotNode) return;
+    const onSpaceKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' && e.key !== ' ') return;
+      if (e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        target?.isContentEditable ||
+        target?.closest('[role="dialog"]')
+      ) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      if (tag === 'BUTTON') {
+        target?.blur();
+      }
+      dropManualVertexRef.current();
+    };
+    window.addEventListener('keydown', onSpaceKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', onSpaceKeyDown, { capture: true });
+  }, [canUseSpaceToPlotNode]);
+
   if (!authReady && !offlineBypassAuth) {
     return (
       <GoogleAuthGate
@@ -6638,6 +6697,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleDropManualVertex}
+                title="Chấm nút tại tâm ngắm (phím Cách / Space)"
                 className={`flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl text-sm font-bold text-white shadow-sm ring-1 ring-white/25 backdrop-blur-sm transition active:scale-[0.98] ${
                   isStandaloneActive ? 'bg-violet-600/88' : 'bg-sky-600/88'
                 }`}
@@ -6647,11 +6707,16 @@ export default function App() {
                 ) : (
                   <Plus className="h-4.5 w-4.5" />
                 )}
-                {isUnified
-                  ? `Chấm nút (${nextPointName(activeProject, 'normal')})`
-                  : isStandaloneActive
-                    ? `Chấm điểm rời (${nextPointName(activeProject, 'normal')})`
-                    : `Chấm điểm (${nextPointName(activeProject, 'normal')})`}
+                <span>
+                  {isUnified
+                    ? `Chấm nút (${nextPointName(activeProject, 'normal')})`
+                    : isStandaloneActive
+                      ? `Chấm điểm rời (${nextPointName(activeProject, 'normal')})`
+                      : `Chấm điểm (${nextPointName(activeProject, 'normal')})`}
+                </span>
+                <kbd className="hidden sm:inline-block rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none text-white/90">
+                  Space
+                </kbd>
               </button>
               {isUnified && (
                 <button
