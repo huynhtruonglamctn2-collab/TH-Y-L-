@@ -4960,10 +4960,19 @@ export default function App() {
     };
   }, []);
 
+  const handleAddRulerPoint = useCallback(() => {
+    setRulerPoints((prev) => [
+      ...prev,
+      { lat: centerCoord.lat, lon: centerCoord.lon },
+    ]);
+  }, [centerCoord.lat, centerCoord.lon]);
+
   const dropManualVertexRef = useRef(handleDropManualVertex);
   dropManualVertexRef.current = handleDropManualVertex;
   const addPipeBendRef = useRef(handleAddPipeBend);
   addPipeBendRef.current = handleAddPipeBend;
+  const addRulerPointRef = useRef(handleAddRulerPoint);
+  addRulerPointRef.current = handleAddRulerPoint;
   const undoPipeBendRef = useRef(handleUndoPipeBend);
   undoPipeBendRef.current = handleUndoPipeBend;
   const smartUndoRef = useRef(handleSmartUndo);
@@ -5119,16 +5128,26 @@ export default function App() {
         return;
       }
 
-      // Backspace while drawing pipe bends: step back 1 bend vertex
-      if (code === 'Backspace' && ctx.connectPipeActive && connectWaypointsRef.current.length > 0) {
-        e.preventDefault();
-        e.stopPropagation();
-        clearKbdPrefix();
-        undoPipeBendRef.current();
-        return;
+      // Backspace while drawing pipe bends or measuring: step back 1 vertex/marker
+      if (code === 'Backspace') {
+        if (ctx.connectPipeActive && connectWaypointsRef.current.length > 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          clearKbdPrefix();
+          undoPipeBendRef.current();
+          return;
+        }
+        if (ctx.rulerActive && rulerPointsRef.current.length > 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          clearKbdPrefix();
+          setRulerPoints((prev) => prev.slice(0, -1));
+          notify('Đã lùi 1 mốc đo');
+          return;
+        }
       }
 
-      // Space bar: in pipe-drawing mode -> add bend vertex; outside -> plot node (opens CreatePointModal)
+      // Space bar: in pipe-drawing mode -> add bend vertex; in ruler mode -> add marker; outside -> plot node
       if (code === 'Space' || e.key === ' ') {
         clearKbdPrefix();
         if (ctx.connectPipeActive) {
@@ -5136,6 +5155,13 @@ export default function App() {
           e.stopPropagation();
           if (tag === 'BUTTON') target?.blur();
           addPipeBendRef.current();
+          return;
+        }
+        if (ctx.rulerActive) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (tag === 'BUTTON') target?.blur();
+          addRulerPointRef.current();
           return;
         }
         if (ctx.canUseSpaceToPlotNode) {
@@ -6820,16 +6846,15 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  setRulerPoints((prev) => [
-                    ...prev,
-                    { lat: centerCoord.lat, lon: centerCoord.lon },
-                  ])
-                }
+                onClick={handleAddRulerPoint}
+                title="Đặt mốc đo tại tâm ngắm (Phím tắt: Space)"
                 className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-500 text-xs font-bold text-slate-950 shadow-sm active:scale-[0.98]"
               >
                 <Plus className="h-4 w-4" />
-                + Mốc đo
+                <span>+ Mốc đo</span>
+                <span className="hidden rounded bg-slate-950/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-950 sm:inline">
+                  Space
+                </span>
               </button>
             </div>
           </div>

@@ -54,7 +54,7 @@ const KEYBOARD_SHORTCUTS: ShortcutRow[] = [
   {
     keys: ['M', 'E'],
     action: 'Mở thước đo (ME)',
-    detail: 'Đo khoảng cách tuyến gấp khúc và diện tích đa giác trực tiếp trên bản đồ.',
+    detail: 'Đo khoảng cách tuyến gấp khúc và diện tích đa giác trên bản đồ (nhấn Space để đặt mốc đo, Ctrl+Z / U / Backspace để lùi mốc).',
   },
   {
     keys: ['P'],
