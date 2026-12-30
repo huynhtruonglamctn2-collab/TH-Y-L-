@@ -1,4 +1,10 @@
-import { MapBounds, ReferenceFeature, ReferenceLayer } from '../types/survey';
+import JSZip from 'jszip';
+import {
+  MapBounds,
+  ReferenceFeature,
+  ReferenceLayer,
+  ReferenceSubLayerMeta,
+} from '../types/survey';
 
 export const REFERENCE_LAYER_COLORS = [
   '#EC4899', // pink
@@ -8,6 +14,8 @@ export const REFERENCE_LAYER_COLORS = [
   '#F97316', // orange
   '#22C55E', // green
 ];
+
+const MAX_REFERENCE_FEATURES = 5000;
 
 function computeBounds(features: ReferenceFeature[]): MapBounds | null {
   let north = -90;
@@ -120,6 +128,94 @@ function parseGeoJsonText(text: string): ReferenceFeature[] {
   return features;
 }
 
+/** Convert KML aabbggrr color string to CSS #rrggbb */
+function kmlColorToHex(raw: string | null | undefined): string | undefined {
+  if (!raw) return undefined;
+  const cleaned = raw.trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6,8}$/.test(cleaned)) return undefined;
+  if (cleaned.length === 8) {
+    const bb = cleaned.slice(2, 4);
+    const gg = cleaned.slice(4, 6);
+    const rr = cleaned.slice(6, 8);
+    return `#${rr}${gg}${bb}`.toUpperCase();
+  }
+  return `#${cleaned}`.toUpperCase();
+}
+
+function getDirectChildText(el: Element, localName: string): string | undefined {
+  for (let i = 0; i < el.children.length; i++) {
+    const child = el.children[i];
+    if (child.localName === localName || child.tagName === localName) {
+      const txt = child.textContent?.trim();
+      if (txt) return txt;
+    }
+  }
+  return undefined;
+}
+
+function extractColorFromStyleEl(styleEl: Element): string | undefined {
+  const lineStyle = styleEl.getElementsByTagName('LineStyle')[0];
+  const lineColor = lineStyle ? kmlColorToHex(lineStyle.getElementsByTagName('color')[0]?.textContent) : undefined;
+  if (lineColor) return lineColor;
+
+  const polyStyle = styleEl.getElementsByTagName('PolyStyle')[0];
+  const polyColor = polyStyle ? kmlColorToHex(polyStyle.getElementsByTagName('color')[0]?.textContent) : undefined;
+  if (polyColor) return polyColor;
+
+  const iconStyle = styleEl.getElementsByTagName('IconStyle')[0];
+  const iconColor = iconStyle ? kmlColorToHex(iconStyle.getElementsByTagName('color')[0]?.textContent) : undefined;
+  if (iconColor) return iconColor;
+
+  return undefined;
+}
+
+function buildKmlStyleColorMap(doc: Document): Map<string, string> {
+  const styleColors = new Map<string, string>();
+  const styleEls = Array.from(doc.getElementsByTagName('Style'));
+  for (const st of styleEls) {
+    const id = st.getAttribute('id')?.trim();
+    if (!id) continue;
+    const hex = extractColorFromStyleEl(st);
+    if (hex) styleColors.set(id, hex);
+  }
+
+  // Resolve StyleMap -> normal Style reference
+  const styleMaps = Array.from(doc.getElementsByTagName('StyleMap'));
+  for (const sm of styleMaps) {
+    const id = sm.getAttribute('id')?.trim();
+    if (!id) continue;
+    const pairs = Array.from(sm.getElementsByTagName('Pair'));
+    let normalUrl = '';
+    for (const pair of pairs) {
+      const key = pair.getElementsByTagName('key')[0]?.textContent?.trim();
+      const url = pair.getElementsByTagName('styleUrl')[0]?.textContent?.trim();
+      if (key === 'normal' && url) {
+        normalUrl = url;
+        break;
+      }
+      if (!normalUrl && url) normalUrl = url;
+    }
+    const refId = normalUrl.replace(/^#/, '');
+    const resolved = styleColors.get(refId);
+    if (resolved) styleColors.set(id, resolved);
+  }
+
+  return styleColors;
+}
+
+function resolvePlacemarkFolderName(pm: Element): string | undefined {
+  let cur: Element | null = pm.parentElement;
+  while (cur) {
+    const tag = cur.localName || cur.tagName;
+    if (tag === 'Folder') {
+      const folderName = getDirectChildText(cur, 'name');
+      if (folderName) return folderName.slice(0, 48);
+    }
+    cur = cur.parentElement;
+  }
+  return undefined;
+}
+
 function parseKmlCoordString(raw: string): [number, number][] {
   const tokens = raw.trim().split(/\s+/).filter(Boolean);
   const pts: [number, number][] = [];
@@ -135,7 +231,25 @@ function parseKmlCoordString(raw: string): [number, number][] {
   return pts;
 }
 
-function parseKmlText(text: string): ReferenceFeature[] {
+function parseGxTrackCoords(trackEl: Element): [number, number][] {
+  const pts: [number, number][] = [];
+  const children = Array.from(trackEl.getElementsByTagName('*'));
+  for (const el of children) {
+    if (el.localName !== 'coord' && el.tagName !== 'gx:coord') continue;
+    const raw = el.textContent?.trim();
+    if (!raw) continue;
+    const parts = raw.split(/\s+/);
+    if (parts.length < 2) continue;
+    const lon = Number(parts[0]);
+    const lat = Number(parts[1]);
+    if (Number.isFinite(lat) && Number.isFinite(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+      pts.push([lat, lon]);
+    }
+  }
+  return pts;
+}
+
+export function parseKmlText(text: string): ReferenceFeature[] {
   const parser = new DOMParser();
   const doc = parser.parseFromString(text, 'application/xml');
   const parseErr = doc.querySelector('parsererror');
@@ -143,12 +257,26 @@ function parseKmlText(text: string): ReferenceFeature[] {
     throw new Error('Tệp KML không đúng cú pháp XML.');
   }
 
+  const styleColors = buildKmlStyleColorMap(doc);
   const features: ReferenceFeature[] = [];
   const placemarks = Array.from(doc.getElementsByTagName('Placemark'));
 
   for (const pm of placemarks) {
-    const nameEl = pm.getElementsByTagName('name')[0];
-    const name = nameEl?.textContent?.trim() || undefined;
+    const name = getDirectChildText(pm, 'name');
+    const layerName = resolvePlacemarkFolderName(pm);
+
+    // Resolve color: inline <Style> first, then <styleUrl>
+    const inlineStyle = Array.from(pm.children).find(
+      (c) => c.localName === 'Style' || c.tagName === 'Style'
+    );
+    let color = inlineStyle ? extractColorFromStyleEl(inlineStyle) : undefined;
+    if (!color) {
+      const styleUrl = getDirectChildText(pm, 'styleUrl');
+      if (styleUrl) {
+        const refId = styleUrl.split('#').pop()?.trim() || '';
+        color = styleColors.get(refId);
+      }
+    }
 
     const lineStrings = Array.from(pm.getElementsByTagName('LineString'));
     for (const ls of lineStrings) {
@@ -156,7 +284,18 @@ function parseKmlText(text: string): ReferenceFeature[] {
       if (!coordEl?.textContent) continue;
       const pts = parseKmlCoordString(coordEl.textContent);
       if (pts.length >= 2) {
-        features.push({ name, geometryType: 'LineString', coordinates: pts });
+        features.push({ name, layerName, color, geometryType: 'LineString', coordinates: pts });
+      }
+    }
+
+    // Google Earth GPS tracks (<gx:Track>)
+    const allDescendants = Array.from(pm.getElementsByTagName('*'));
+    for (const el of allDescendants) {
+      if (el.localName === 'Track' || el.tagName === 'gx:Track') {
+        const pts = parseGxTrackCoords(el);
+        if (pts.length >= 2) {
+          features.push({ name, layerName, color, geometryType: 'LineString', coordinates: pts });
+        }
       }
     }
 
@@ -167,7 +306,7 @@ function parseKmlText(text: string): ReferenceFeature[] {
       if (!coordEl?.textContent) continue;
       const pts = parseKmlCoordString(coordEl.textContent);
       if (pts.length >= 3) {
-        features.push({ name, geometryType: 'Polygon', coordinates: pts });
+        features.push({ name, layerName, color, geometryType: 'Polygon', coordinates: pts });
       }
     }
 
@@ -177,7 +316,7 @@ function parseKmlText(text: string): ReferenceFeature[] {
       if (!coordEl?.textContent) continue;
       const pts = parseKmlCoordString(coordEl.textContent);
       if (pts.length >= 1) {
-        features.push({ name, geometryType: 'Point', coordinates: [pts[0]] });
+        features.push({ name, layerName, color, geometryType: 'Point', coordinates: [pts[0]] });
       }
     }
   }
@@ -185,41 +324,122 @@ function parseKmlText(text: string): ReferenceFeature[] {
   return features;
 }
 
+async function extractKmlTextsFromKmz(buffer: ArrayBuffer): Promise<string[]> {
+  let zip: JSZip;
+  try {
+    zip = await JSZip.loadAsync(buffer);
+  } catch {
+    throw new Error('Không giải nén được tệp KMZ (tệp bị lỗi hoặc không đúng định dạng KMZ).');
+  }
+
+  const kmlEntries = Object.values(zip.files).filter(
+    (entry) => !entry.dir && entry.name.toLowerCase().endsWith('.kml')
+  );
+  if (kmlEntries.length === 0) {
+    throw new Error('Không tìm thấy tệp .kml bên trong gói KMZ.');
+  }
+
+  // Prefer root doc.kml first, then other .kml entries
+  kmlEntries.sort((a, b) => {
+    const aIsDoc = a.name.toLowerCase() === 'doc.kml' ? 0 : a.name.toLowerCase().endsWith('/doc.kml') ? 1 : 2;
+    const bIsDoc = b.name.toLowerCase() === 'doc.kml' ? 0 : b.name.toLowerCase().endsWith('/doc.kml') ? 1 : 2;
+    if (aIsDoc !== bIsDoc) return aIsDoc - bIsDoc;
+    return a.name.localeCompare(b.name);
+  });
+
+  const texts: string[] = [];
+  for (const entry of kmlEntries) {
+    const text = await entry.async('string');
+    if (text.trim()) texts.push(text);
+  }
+  return texts;
+}
+
+function isZipMagicBytes(buffer: ArrayBuffer): boolean {
+  if (buffer.byteLength < 4) return false;
+  const view = new Uint8Array(buffer, 0, 4);
+  return view[0] === 0x50 && view[1] === 0x4b && (view[2] === 0x03 || view[2] === 0x05);
+}
+
+function buildSubLayersFromFeatures(
+  features: ReferenceFeature[],
+  fallbackColor: string
+): ReferenceSubLayerMeta[] | undefined {
+  const counts = new Map<string, { count: number; color: string }>();
+  for (const f of features) {
+    if (!f.layerName) continue;
+    const prev = counts.get(f.layerName);
+    if (prev) {
+      prev.count += 1;
+    } else {
+      counts.set(f.layerName, { count: 1, color: f.color || fallbackColor });
+    }
+  }
+  if (counts.size < 2) return undefined;
+  return Array.from(counts.entries())
+    .map(([name, meta]) => ({
+      name,
+      color: meta.color,
+      count: meta.count,
+    }))
+    .sort((a, b) => b.count - a.count);
+}
+
 export async function parseReferenceLayerFile(
   file: File,
   existingCount = 0
 ): Promise<ReferenceLayer> {
   const lower = file.name.toLowerCase();
-  const text = await file.text();
-  const isKml = lower.endsWith('.kml') || text.trimStart().startsWith('<?xml') || text.includes('<kml');
+  const buffer = await file.arrayBuffer();
+  const isKmz = lower.endsWith('.kmz') || isZipMagicBytes(buffer);
 
-  let features: ReferenceFeature[];
-  let format: 'kml' | 'geojson';
-  if (isKml) {
-    format = 'kml';
-    features = parseKmlText(text);
+  let features: ReferenceFeature[] = [];
+  let format: 'kml' | 'kmz' | 'geojson';
+
+  if (isKmz) {
+    format = 'kmz';
+    const kmlTexts = await extractKmlTextsFromKmz(buffer);
+    for (const kmlText of kmlTexts) {
+      const parsed = parseKmlText(kmlText);
+      features.push(...parsed);
+    }
   } else {
-    format = 'geojson';
-    features = parseGeoJsonText(text);
+    const text = new TextDecoder('utf-8').decode(buffer);
+    const isKml = lower.endsWith('.kml') || text.trimStart().startsWith('<?xml') || text.includes('<kml');
+    if (isKml) {
+      format = 'kml';
+      features = parseKmlText(text);
+    } else {
+      format = 'geojson';
+      features = parseGeoJsonText(text);
+    }
   }
 
   if (features.length === 0) {
-    throw new Error('Không tìm thấy hình học hợp lệ (LineString, Polygon, Point) trong tệp.');
+    throw new Error('Không tìm thấy hình học hợp lệ (Điểm, Tuyến, Vùng) trong tệp.');
   }
 
-  // Cap extreme feature counts slightly so mobile maps stay smooth
-  const capped = features.slice(0, 1000);
+  // Cap extreme feature counts so mobile maps stay smooth
+  const capped = features.slice(0, MAX_REFERENCE_FEATURES);
   const bounds = computeBounds(capped);
   if (!bounds) {
     throw new Error('Tọa độ trong tệp nằm ngoài phạm vi hợp lệ.');
   }
 
-  const baseName = file.name.replace(/\.(kml|geojson|json)$/i, '').slice(0, 48) || 'Lớp tham chiếu';
+  const defaultColor = REFERENCE_LAYER_COLORS[existingCount % REFERENCE_LAYER_COLORS.length];
+  const hasOriginalColors = capped.some((f) => Boolean(f.color));
+  const subLayers = buildSubLayersFromFeatures(capped, defaultColor);
+
+  const baseName =
+    file.name.replace(/\.(kmz|kml|geojson|json)$/i, '').slice(0, 48) || 'Lớp tham chiếu';
+
   return {
     id: `ref_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     name: baseName,
     format,
-    color: REFERENCE_LAYER_COLORS[existingCount % REFERENCE_LAYER_COLORS.length],
+    color: defaultColor,
+    useOriginalColors: hasOriginalColors ? true : undefined,
+    subLayers,
     visible: true,
     features: capped,
     bounds,

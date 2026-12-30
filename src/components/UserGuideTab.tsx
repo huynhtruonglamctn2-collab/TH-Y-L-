@@ -202,14 +202,14 @@ export const UserGuideTab: React.FC = () => {
         </ul>
       </section>
 
-      {/* Section 4: Basemaps & DXF Reference */}
+      {/* Section 4: Basemaps & DXF / KMZ / KML Reference */}
       <section className="rounded-2xl border border-slate-200 bg-white p-3 space-y-2">
         <div className="flex items-center gap-2">
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white">
             <Layers className="h-4 w-4" />
           </span>
           <h3 className="text-xs font-bold text-slate-900">
-            4. Bản đồ nền, Mapbox &amp; chồng bản vẽ DXF
+            4. Bản đồ nền, Mapbox &amp; nhập lớp DXF / KMZ / KML
           </h3>
         </div>
         <ul className="list-disc space-y-1 pl-4 text-[11px] text-slate-700">
@@ -217,7 +217,7 @@ export const UserGuideTab: React.FC = () => {
             Vào tab <strong>Bản đồ</strong> để chọn vệ tinh Esri, Wayback lịch sử, OSM, hoặc dán khóa <strong>Mapbox (pk.*)</strong> miễn phí 50.000 lượt/tháng.
           </li>
           <li>
-            Bấm nút <strong>DXF</strong> bên cạnh trái bản đồ để chồng bản vẽ hiện trạng/thiết kế hệ VN-2000 lên bản đồ và bật/tắt từng lớp (layer).
+            Bấm nút <strong>DXF</strong> bên cạnh trái bản đồ (hoặc trong <strong>Dự án → Xuất</strong>) để nhập bản vẽ <strong>DXF</strong> (VN-2000), tệp Google Earth <strong>KMZ / KML</strong> hoặc <strong>GeoJSON</strong>; bật/tắt <strong>ẩn/hiện từng lớp</strong> (biểu tượng con mắt), ẩn/hiện nhanh toàn bộ lớp nền hoặc lọc từng thư mục/layer con.
           </li>
         </ul>
       </section>

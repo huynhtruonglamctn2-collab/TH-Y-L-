@@ -87,6 +87,7 @@ import { ViewPointPhotoSheet } from './components/ViewPointPhotoSheet';
 import { MapboxSurveyMap } from './components/MapboxSurveyMap';
 import { SurveyMap } from './components/SurveyMap';
 import { DXF_COLOR_PRESETS, parseDxfText, ParsedDxfDocument } from './utils/dxfImport';
+import { parseReferenceLayerFile } from './utils/referenceLayers';
 import { getProvinceById } from './data/vnProvinces';
 import { useMobileLandscape } from './hooks/useMobileLandscape';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
@@ -4309,7 +4310,7 @@ export default function App() {
     if (layers.length === 0) {
       setShowRefLayersPopover(true);
       setShowDiameterLegend(false);
-      notify('Chưa có bản vẽ DXF — chọn file .DXF để nạp');
+      notify('Chưa có lớp DXF / KMZ / KML — chọn tệp để nạp');
       return;
     }
     const anyVisible = layers.some((l) => l.visible);
@@ -4322,7 +4323,7 @@ export default function App() {
     if (!nextVisible) {
       setSelectedRefPoint(null);
     }
-    notify(nextVisible ? 'Đã hiện lại bản vẽ DXF' : 'Đã ẩn bản vẽ DXF');
+    notify(nextVisible ? 'Đã hiện lại tất cả lớp DXF / KMZ / KML' : 'Đã ẩn tất cả lớp DXF / KMZ / KML');
   }, [activeProject?.referenceLayers, notify, persistProjectUpdate]);
 
   const handleUpdateReferenceLayer = useCallback(
@@ -4365,15 +4366,29 @@ export default function App() {
       e.target.value = '';
       if (!file) return;
       try {
-        const text = await file.text();
-        const parsed = parseDxfText(text, file.name);
-        setQuickDxfDoc(parsed);
+        const lower = file.name.toLowerCase();
+        if (lower.endsWith('.dxf')) {
+          const text = await file.text();
+          const parsed = parseDxfText(text, file.name);
+          setQuickDxfDoc(parsed);
+          setShowRefLayersPopover(false);
+          return;
+        }
+        const existingCount = activeProjectRef.current?.referenceLayers?.length || 0;
+        const layer = await parseReferenceLayerFile(file, existingCount);
+        handleAddReferenceLayer(layer);
         setShowRefLayersPopover(false);
+        notify(
+          `Đã nhập lớp ${layer.format.toUpperCase()} "${layer.name}" (${layer.features.length} đối tượng).`
+        );
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Không đọc được tệp DXF.', 'warn');
+        notify(
+          err instanceof Error ? err.message : 'Không đọc được tệp DXF / KMZ / KML / GeoJSON.',
+          'warn'
+        );
       }
     },
-    [notify]
+    [handleAddReferenceLayer, notify]
   );
 
   const handleSelectReferencePoint = useCallback(
@@ -5804,8 +5819,8 @@ export default function App() {
             setShowRefLayersPopover((v) => !v);
             setShowDiameterLegend(false);
           }}
-          title="Nạp bản vẽ DXF & đổi màu lớp nền trên bản đồ"
-          aria-label="Bản vẽ DXF và lớp nền"
+          title="Nạp & quản lý lớp DXF / KMZ / KML / GeoJSON (ẩn/hiện, đổi màu)"
+          aria-label="Bản vẽ DXF, KMZ, KML và lớp nền"
           className={`relative flex h-10 w-10 items-center justify-center rounded-xl transition active:scale-95 ${
             showRefLayersPopover
               ? 'bg-indigo-600 text-white shadow-lg ring-2 ring-indigo-200'
@@ -5827,11 +5842,11 @@ export default function App() {
           onClick={() => {
             setHideBasemap((prev) => {
               const next = !prev;
-              notify(next ? 'Đã ẩn bản đồ nền — chỉ xem DXF & tuyến' : 'Đã hiện lại bản đồ nền');
+              notify(next ? 'Đã ẩn bản đồ nền — chỉ xem lớp nền & tuyến' : 'Đã hiện lại bản đồ nền');
               return next;
             });
           }}
-          title={hideBasemap ? 'Hiện lại bản đồ nền' : 'Ẩn nhanh bản đồ nền (chỉ xem bản vẽ DXF)'}
+          title={hideBasemap ? 'Hiện lại bản đồ nền' : 'Ẩn nhanh bản đồ nền (chỉ xem lớp DXF/KMZ/KML & tuyến)'}
           aria-label={hideBasemap ? 'Hiện lại bản đồ nền' : 'Ẩn bản đồ nền'}
           className={`flex h-10 w-10 items-center justify-center rounded-xl transition active:scale-95 ${
             hideBasemap
@@ -5857,7 +5872,7 @@ export default function App() {
               y="16.4"
               textAnchor="middle"
               fill="currentColor"
-              fontSize="7.2"
+              fontSize="7.4"
               fontWeight="900"
               fontFamily="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
               letterSpacing="-0.3"
@@ -5883,12 +5898,12 @@ export default function App() {
           onClick={handleToggleAllReferenceLayers}
           title={
             activeReferenceLayers.length === 0
-              ? 'Ẩn/hiện bản vẽ DXF (chưa nạp DXF)'
+              ? 'Ẩn/hiện lớp DXF / KMZ / KML (chưa nạp)'
               : activeReferenceLayers.some((l) => l.visible)
-                ? 'Ẩn nhanh bản vẽ DXF'
-                : 'Hiện lại bản vẽ DXF'
+                ? 'Ẩn nhanh tất cả lớp DXF / KMZ / KML'
+                : 'Hiện lại tất cả lớp DXF / KMZ / KML'
           }
-          aria-label="Ẩn hoặc hiện nhanh bản vẽ DXF"
+          aria-label="Ẩn hoặc hiện nhanh lớp DXF, KMZ, KML"
           className={`flex h-10 w-10 items-center justify-center rounded-xl transition active:scale-95 ${
             activeReferenceLayers.length > 0 && !activeReferenceLayers.some((l) => l.visible)
               ? 'bg-amber-500 text-slate-950 shadow-lg ring-2 ring-amber-200'
@@ -5933,16 +5948,16 @@ export default function App() {
         </button>
       </div>
 
-      {/* Hidden quick DXF file input directly from map toolbar */}
+      {/* Hidden quick DXF / KMZ / KML / GeoJSON file input directly from map toolbar */}
       <input
         ref={quickDxfInputRef}
         type="file"
-        accept=".dxf,application/dxf,image/vnd.dxf,text/plain"
+        accept=".dxf,.kmz,.kml,.geojson,.json,application/dxf,image/vnd.dxf,application/vnd.google-earth.kmz,application/vnd.google-earth.kml+xml,application/zip,application/geo+json,application/json,application/xml,text/xml,text/plain"
         className="sr-only"
         onChange={handleQuickDxfFileChange}
       />
 
-      {/* Live Map DXF / Reference Layers Color & Visibility Popover */}
+      {/* Live Map DXF / KMZ / KML Reference Layers Color & Visibility Popover */}
       {showRefLayersPopover && (
         <div
           className={`absolute left-14 z-20 w-72 max-w-[calc(100vw-4.5rem)] rounded-2xl bg-white/94 p-2.5 text-slate-900 shadow-2xl backdrop-blur-md ring-1 ring-slate-200 transition-all ${
@@ -5952,7 +5967,7 @@ export default function App() {
           <div className="mb-2 flex items-center justify-between gap-2 border-b border-slate-200/80 pb-1.5">
             <div className="flex items-center gap-1.5 text-[11.5px] font-bold text-slate-900">
               <Layers className="h-3.5 w-3.5 text-indigo-600" />
-              Bản vẽ DXF & Lớp nền
+              DXF / KMZ / KML
             </div>
             <div className="flex items-center gap-1">
               <button
@@ -5961,12 +5976,12 @@ export default function App() {
                 className="inline-flex h-6 items-center gap-1 rounded-lg bg-indigo-600 px-2 text-[10px] font-bold text-white active:scale-95"
               >
                 <Upload className="h-3 w-3" />
-                Nạp DXF
+                Nạp tệp
               </button>
               <button
                 type="button"
                 onClick={() => setShowRefLayersPopover(false)}
-                aria-label="Đóng bảng lớp DXF"
+                aria-label="Đóng bảng lớp tham chiếu"
                 className="flex h-6 w-6 items-center justify-center rounded-lg bg-slate-100 text-slate-600 active:bg-slate-200"
               >
                 <X className="h-3.5 w-3.5" />
@@ -5977,7 +5992,7 @@ export default function App() {
           {activeReferenceLayers.length === 0 ? (
             <div className="py-2 text-center">
               <p className="text-[11px] text-slate-600">
-                Chưa có bản vẽ DXF nào trên bản đồ.
+                Chưa có lớp DXF, KMZ hoặc KML nào trên bản đồ.
               </p>
               <button
                 type="button"
@@ -5985,13 +6000,14 @@ export default function App() {
                 className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-xl bg-indigo-600 px-3 text-[11px] font-bold text-white active:scale-95"
               >
                 <Upload className="h-3.5 w-3.5" />
-                Chọn file .DXF (VN-2000)
+                Chọn file .DXF / .KMZ / .KML
               </button>
             </div>
           ) : (
             <div className="max-h-72 space-y-2 overflow-y-auto pr-0.5">
               {activeReferenceLayers.map((layer) => {
                 const isDxf = layer.format === 'dxf';
+                const hasOrigColors = isDxf || layer.features.some((f) => Boolean(f.color));
                 const hiddenSet = new Set(layer.hiddenSubLayers || []);
                 return (
                   <div
@@ -6011,11 +6027,14 @@ export default function App() {
                           className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-slate-900/20"
                           style={{
                             background:
-                              isDxf && layer.useOriginalColors
+                              hasOrigColors && layer.useOriginalColors
                                 ? 'conic-gradient(#EF4444, #FACC15, #22C55E, #06B6D4, #EC4899, #EF4444)'
                                 : layer.color,
                           }}
                         />
+                        <span className="shrink-0 rounded bg-slate-200/90 px-1 py-0.5 font-mono text-[8.5px] font-bold uppercase text-slate-700">
+                          {layer.format}
+                        </span>
                         <span className="truncate text-[11px] font-bold text-slate-900">
                           {layer.name}
                         </span>
@@ -6024,18 +6043,24 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => handleToggleReferenceLayer(layer.id)}
-                          aria-label="Ẩn/hiện lớp"
-                          className="flex h-6 w-6 items-center justify-center rounded-md bg-white text-slate-700 ring-1 ring-slate-200"
+                          title={layer.visible ? 'Ẩn lớp này' : 'Hiện lớp này'}
+                          aria-label={layer.visible ? 'Ẩn lớp' : 'Hiện lớp'}
+                          className={`flex h-6 w-6 items-center justify-center rounded-md ring-1 ${
+                            layer.visible
+                              ? 'bg-white text-slate-700 ring-slate-200'
+                              : 'bg-amber-100 text-amber-800 ring-amber-300'
+                          }`}
                         >
                           {layer.visible ? (
                             <Eye className="h-3.5 w-3.5" />
                           ) : (
-                            <EyeOff className="h-3.5 w-3.5 text-slate-400" />
+                            <EyeOff className="h-3.5 w-3.5" />
                           )}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteReferenceLayer(layer.id)}
+                          title="Xóa lớp này"
                           aria-label="Xóa lớp"
                           className="flex h-6 w-6 items-center justify-center rounded-md bg-rose-50 text-rose-600 ring-1 ring-rose-200/70"
                         >
@@ -6046,7 +6071,7 @@ export default function App() {
 
                     {/* Live Color Switcher */}
                     <div className="flex flex-wrap items-center gap-1">
-                      {isDxf && (
+                      {hasOrigColors && (
                         <button
                           type="button"
                           onClick={() =>
@@ -6060,7 +6085,7 @@ export default function App() {
                               : 'bg-white text-slate-600 ring-slate-300'
                           }`}
                         >
-                          CAD gốc
+                          {isDxf ? 'CAD gốc' : 'Màu gốc'}
                         </button>
                       )}
                       {DXF_COLOR_PRESETS.slice(0, 8).map((preset) => {
@@ -6146,29 +6171,31 @@ export default function App() {
                       </button>
                     </div>
 
-                    {/* Post-import DXF Layer Editor trigger + Quick Sub-layer toggles */}
-                    {isDxf && layer.subLayers && layer.subLayers.length > 0 && (() => {
+                    {/* Post-import DXF Layer Editor trigger + Quick Sub-layer / KML Folder toggles */}
+                    {layer.subLayers && layer.subLayers.length > 0 && (() => {
                       const visibleSubCount = layer.subLayers.filter(
                         (sl) => !sl.omittedFromCache && !hiddenSet.has(sl.name)
                       ).length;
                       return (
                         <div className="space-y-1.5 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingDxfLayersId(layer.id);
-                              setShowRefLayersPopover(false);
-                            }}
-                            className="flex w-full items-center justify-between gap-2 rounded-lg bg-indigo-50 px-2 py-1.5 text-[10.5px] font-bold text-indigo-700 ring-1 ring-indigo-200 transition active:scale-[0.98]"
-                          >
-                            <span className="inline-flex items-center gap-1.5">
-                              <Layers className="h-3.5 w-3.5 shrink-0" />
-                              Chỉnh sửa Layer CAD
-                            </span>
-                            <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-indigo-700 ring-1 ring-indigo-200/80">
-                              {visibleSubCount}/{layer.subLayers.length}
-                            </span>
-                          </button>
+                          {isDxf && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingDxfLayersId(layer.id);
+                                setShowRefLayersPopover(false);
+                              }}
+                              className="flex w-full items-center justify-between gap-2 rounded-lg bg-indigo-50 px-2 py-1.5 text-[10.5px] font-bold text-indigo-700 ring-1 ring-indigo-200 transition active:scale-[0.98]"
+                            >
+                              <span className="inline-flex items-center gap-1.5">
+                                <Layers className="h-3.5 w-3.5 shrink-0" />
+                                Chỉnh sửa Layer CAD
+                              </span>
+                              <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-indigo-700 ring-1 ring-indigo-200/80">
+                                {visibleSubCount}/{layer.subLayers.length}
+                              </span>
+                            </button>
+                          )}
 
                           {layer.subLayers.length > 1 && (
                             <div className="flex max-h-20 flex-wrap gap-1 overflow-y-auto">

@@ -344,7 +344,7 @@ export interface ReferenceSubLayerMeta {
 export interface ReferenceLayer {
   id: string;
   name: string;
-  format: 'kml' | 'geojson' | 'dxf';
+  format: 'kml' | 'kmz' | 'geojson' | 'dxf';
   color: string;
   /** Khi true (DXF), hiển thị màu CAD gốc từng layer; khi false, dùng 1 màu thống nhất `color` */
   useOriginalColors?: boolean;

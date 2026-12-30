@@ -454,9 +454,11 @@ export const ProjectsAndExportView: React.FC<ProjectsAndExportViewProps> = ({
       }
       const layer = await parseReferenceLayerFile(file, referenceLayers.length);
       onAddReferenceLayer(layer);
-      onNotify(`Đã nhập lớp "${layer.name}" (${layer.features.length} đối tượng).`);
+      onNotify(
+        `Đã nhập lớp ${layer.format.toUpperCase()} "${layer.name}" (${layer.features.length} đối tượng).`
+      );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Không đọc được tệp DXF/KML/GeoJSON.');
+      onNotify(err instanceof Error ? err.message : 'Không đọc được tệp DXF/KMZ/KML/GeoJSON.');
     }
   };
 
@@ -488,11 +490,11 @@ export const ProjectsAndExportView: React.FC<ProjectsAndExportViewProps> = ({
           className="sr-only"
           onChange={handleImportFile}
         />
-        {/* Hidden DXF / KML / GeoJSON reference importer input */}
+        {/* Hidden DXF / KMZ / KML / GeoJSON reference importer input */}
         <input
           ref={refLayerInputRef}
           type="file"
-          accept=".dxf,.kml,.geojson,.json,application/dxf,image/vnd.dxf,application/vnd.google-earth.kml+xml,application/geo+json,application/json,application/xml,text/xml,text/plain"
+          accept=".dxf,.kmz,.kml,.geojson,.json,application/dxf,image/vnd.dxf,application/vnd.google-earth.kmz,application/vnd.google-earth.kml+xml,application/zip,application/geo+json,application/json,application/xml,text/xml,text/plain"
           className="sr-only"
           onChange={handleImportReferenceFile}
         />
@@ -1746,7 +1748,7 @@ export const ProjectsAndExportView: React.FC<ProjectsAndExportViewProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
                     <Layers className="h-3.5 w-3.5 text-indigo-600" />
-                    Bản vẽ nền (DXF / KML / GeoJSON)
+                    Bản vẽ nền (DXF / KMZ / KML / GeoJSON)
                   </span>
                   <button
                     type="button"
@@ -1754,12 +1756,12 @@ export const ProjectsAndExportView: React.FC<ProjectsAndExportViewProps> = ({
                     className="inline-flex h-7 items-center gap-1 rounded-lg bg-indigo-600 px-2.5 text-[10.5px] font-semibold text-white active:scale-95"
                   >
                     <Upload className="h-3 w-3" />
-                    Nhập DXF / KML
+                    Nhập DXF / KMZ / KML
                   </button>
                 </div>
                 {referenceLayers.length === 0 ? (
                   <p className="text-[10.5px] text-slate-500">
-                    Chồng bản vẽ AutoCAD (.dxf hệ VN-2000), ranh quy hoạch hoặc tuyến ống (.kml / .geojson) lên bản đồ vệ tinh để đối chiếu & định vị ngoài thực địa.
+                    Chồng bản vẽ AutoCAD (.dxf hệ VN-2000), dữ liệu Google Earth (.kmz / .kml) hoặc .geojson lên bản đồ vệ tinh để đối chiếu &amp; ẩn/hiện nhanh ngoài thực địa.
                   </p>
                 ) : (
                   <div className="space-y-1.5">

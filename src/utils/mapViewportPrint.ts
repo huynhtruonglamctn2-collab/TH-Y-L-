@@ -393,7 +393,8 @@ export async function composeViewportPrintCanvas(
       const hiddenSet = new Set(layer.hiddenSubLayers || []);
       const layerAlpha = typeof layer.opacity === 'number' ? Math.max(0.15, Math.min(1, layer.opacity)) : 0.92;
       const baseWeight = (typeof layer.lineWeight === 'number' ? layer.lineWeight : 1.8) * Math.max(1, scale * 0.72);
-      const useOrig = layer.format === 'dxf' && layer.useOriginalColors !== false;
+      const useOrig =
+        layer.format === 'dxf' ? layer.useOriginalColors !== false : Boolean(layer.useOriginalColors);
 
       ctx.save();
       ctx.globalAlpha = layerAlpha;
